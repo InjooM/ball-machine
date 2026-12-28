@@ -1,0 +1,15 @@
+[
+    {
+        "key": "ctrl+shift+b",
+        "command": "workbench.action.tasks.runTask",
+        "args": "ESP32: Build and Flash",
+        "when": "resourceExtname == .c || resourceExtname == .h"
+    },
+    {
+        "key": "ctrl+shift+b",
+        "command": "workbench.action.tasks.runTask",
+        "args": "ESP32: Build and Flash",
+        "when": "!editorFocus"
+    }
+]
+

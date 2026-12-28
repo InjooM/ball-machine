@@ -1,0 +1,2 @@
+/home/injoo/.espressif/tools/xtensa-esp-elf/esp-13.2.0_20240530/xtensa-esp-elf/bin/xtensa-esp32-elf-ar qc libmain.a CMakeFiles/__idf_main.dir/ball_machine.c.obj CMakeFiles/__idf_main.dir/pwm_channel.c.obj CMakeFiles/__idf_main.dir/motor_control.c.obj CMakeFiles/__idf_main.dir/vertical_motor.c.obj CMakeFiles/__idf_main.dir/presets.c.obj CMakeFiles/__idf_main.dir/ble_service.c.obj
+/home/injoo/.espressif/tools/xtensa-esp-elf/esp-13.2.0_20240530/xtensa-esp-elf/bin/xtensa-esp32-elf-ranlib libmain.a

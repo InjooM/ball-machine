@@ -1,0 +1,93 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "ESP32: Build and Flash",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "-c",
+                "source /home/injoo/esp-idf/export.sh > /dev/null 2>&1 && idf.py build && idf.py flash"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared",
+                "showReuseMessage": true,
+                "clear": false
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ESP32: Build Only",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "-c",
+                "source /home/injoo/esp-idf/export.sh > /dev/null 2>&1 && idf.py build"
+            ],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ESP32: Flash Only",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "-c",
+                "source /home/injoo/esp-idf/export.sh > /dev/null 2>&1 && idf.py flash"
+            ],
+            "group": "build",
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": false,
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ESP32: Monitor Serial",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "-c",
+                "source /home/injoo/esp-idf/export.sh > /dev/null 2>&1 && idf.py monitor"
+            ],
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": true,
+                "panel": "new"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "ESP32: Menuconfig",
+            "type": "shell",
+            "command": "bash",
+            "args": [
+                "-c",
+                "source /home/injoo/esp-idf/export.sh > /dev/null 2>&1 && idf.py menuconfig"
+            ],
+            "presentation": {
+                "echo": true,
+                "reveal": "always",
+                "focus": true,
+                "panel": "new"
+            },
+            "problemMatcher": []
+        }
+    ]
+}

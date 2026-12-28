@@ -1,0 +1,11 @@
+{
+    "cmake.autoSelectActiveFolder": false,
+    "C_Cpp.codeAnalysis.exclude": {
+        "**": true
+    },
+    "C_Cpp.default.compileCommands": "${workspaceFolder}/build/compile_commands.json",
+    "[c]": {
+        "editor.defaultFormatter": null
+    },
+    "terminal.integrated.cwd": "${workspaceFolder}"
+}
