@@ -12,6 +12,8 @@ unsuccessful approaches, validation record, and remaining work, see
 
 A bare-bones installable control app lives in [pwa/](pwa); see
 [docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md) for its design.
+For plain-language operating and OTA instructions, see
+[docs/USER_GUIDE.md](docs/USER_GUIDE.md).
 
 ## Hardware
 
@@ -31,7 +33,8 @@ Notes:
 * GPIO26/GPIO27 are mutually exclusive: the firmware never drives both at
   once, and ramps the active one down to 0% before switching direction.
 * Every duty-cycle change (including stop) ramps smoothly over
-  `RAMP_TIME_MS` (3 seconds by default) instead of stepping instantly.
+  `PWM_RAMP_FULL_SCALE_MS` (2 seconds for a full-scale change) instead of
+  stepping instantly.
 * The vertical angle motor drives a traveling nut with no end-of-travel
   limit switch. Its angle (bounded to 20°-45°) is *estimated* from how long
   and how hard the motor has run, using a placeholder calibration constant
@@ -214,13 +217,10 @@ Angle Motor buttons are intentionally non-functional placeholders (see
 [docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md)).
 
 It is plain HTML/CSS/JS with no build step or framework. Web Bluetooth
-requires a secure context, so serve it over HTTPS (e.g. GitHub Pages) and
-open it in Chrome on Android:
-
-```
-cd pwa
-python3 -m http.server 8000   # any static HTTPS-capable host works too
-```
+requires a secure context, so deploy it through an HTTPS static host (e.g.
+GitHub Pages) and open that HTTPS address in Chrome on Android. A local
+`python3 -m http.server` is useful for desktop layout testing, but it does
+not provide the HTTPS origin required for phone-to-ESP32 Web Bluetooth.
 
 Then use Chrome's "Add to Home screen" / "Install app" prompt to install it.
 Connecting still requires pressing "Connect to BallMachine" and picking the
