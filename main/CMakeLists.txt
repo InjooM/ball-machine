@@ -4,5 +4,8 @@ idf_component_register(SRCS "ball_machine.c"
                              "vertical_motor.c"
                              "presets.c"
                              "ble_service.c"
+                             "ota_service.c"
                     INCLUDE_DIRS "."
-                    PRIV_REQUIRES "driver" "bt" "nvs_flash")
+                    PRIV_REQUIRES "driver" "bt" "nvs_flash" "app_update"
+                                  "esp_http_server" "esp_wifi" "esp_netif"
+                                  "esp_event")

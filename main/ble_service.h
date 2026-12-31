@@ -17,3 +17,9 @@
 // Must be called after nvs_flash_init(), motor_control_init(),
 // vertical_motor_init(), and presets_init().
 esp_err_t ble_service_init(void);
+
+// Disconnects any connected phone, stops advertising, and tears down the
+// NimBLE host. Intended for entering OTA update mode (see ota_service.h),
+// which does not attempt to resume BLE afterwards; the device reboots
+// instead. Not intended to be called more than once per boot.
+void ble_service_stop(void);

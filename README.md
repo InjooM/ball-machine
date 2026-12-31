@@ -39,7 +39,9 @@ Notes:
 ```
 ├── CMakeLists.txt
 ├── pytest_ball_machine.py     Boots the firmware and checks the startup log
-├── sdkconfig.defaults         Enables NimBLE (CONFIG_BT_ENABLED / CONFIG_BT_NIMBLE_ENABLED)
+├── sdkconfig.defaults         Enables NimBLE, OTA partitions, size-optimized build
+├── partitions.csv             Active 2MB-flash partition table (two ~960KB OTA slots)
+├── partitions_4mb.csv         Alternate 4MB-flash partition table (two ~1.875MB OTA slots)
 ├── main
 │   ├── CMakeLists.txt
 │   ├── pin_config.h           GPIOs, PWM frequencies, ramp timing, vertical calibration
@@ -48,6 +50,7 @@ Notes:
 │   ├── vertical_motor.[ch]    Up/down interlock, angle estimation, homing, auto-seek
 │   ├── presets.[ch]           NVS-backed "shot" presets (8 slots)
 │   ├── ble_service.[ch]       NimBLE GATT command/status service for phone control
+│   ├── ota_service.[ch]       Wi-Fi AP + HTTP server for wireless firmware updates
 │   └── ball_machine.c         app_main: wires all modules together at boot
 └── README.md                  This file
 ```
@@ -84,6 +87,7 @@ The custom service exposes two characteristics:
 | `0x06` | `CMD_CLEAR_EMERGENCY_STOP` | (none) |
 | `0x07` | `CMD_PRESET_SAVE` | `slot:u8` (0-7) |
 | `0x08` | `CMD_PRESET_APPLY` | `slot:u8` (0-7) |
+| `0x09` | `CMD_ENTER_OTA_MODE` | (none) — see [OTA firmware updates](#ota-firmware-updates) |
 
 `motor_id`: `0`=Upper, `1`=Lower, `2`=Feeder, `3`=Sweep.
 `direction` (vertical jog): `0`=stop, `1`=up (GPIO26), `2`=down (GPIO27).
@@ -107,6 +111,72 @@ and stops vertical jogging.
 | `duty_lower_percent` | `u8` |
 | `duty_feeder_percent` | `u8` |
 | `duty_sweep_percent` | `u8` |
+
+## OTA firmware updates
+
+Firmware can be updated wirelessly instead of over USB, using
+`main/ota_service.c`. Entering update mode is a one-way trip until the
+device reboots — it does **not** run BLE and the update server at the same
+time:
+
+1. Send `CMD_ENTER_OTA_MODE` (opcode `0x09`) over BLE. The ESP32 immediately
+   latches an emergency stop (all motors off and locked) and stops the BLE
+   service.
+2. It starts a Wi-Fi access point named **`BallMachine-Update`**
+   (WPA2-PSK, password `ballmachine` — change `OTA_AP_PASSWORD` in
+   `ota_service.c` for your deployment).
+3. Connect your phone or computer to that access point and browse to
+   `http://192.168.4.1/`. A bare-bones page lets you choose a
+   `ball_machine.bin` file (from `build/ball_machine.bin` after `idf.py
+   build`) and upload it.
+4. On success, the device reboots into the new firmware. On failure, the
+   page reports the error and the AP/server stay up so you can retry without
+   power-cycling. Visiting `http://192.168.4.1/cancel` reboots back into the
+   current firmware without flashing anything.
+5. The new firmware is only treated as permanently valid once it reaches
+   `ota_service_init()` in `app_main` on its next boot (i.e. NVS, all
+   motors, and BLE initialized without crashing or hanging). Until then it
+   is in a "pending verify" state; if it crashes or hangs before that point,
+   the bootloader automatically rolls back to the previous firmware slot.
+
+There is no authentication beyond the Wi-Fi password and no HTTPS/signature
+checking on the uploaded image: treat this as suitable for private/offline
+use only, same as the BLE command service.
+
+### OTA flash size (important)
+
+OTA requires two application partitions (so there's always a previous,
+known-good copy to roll back to), defined in `partitions.csv`. This
+firmware was originally configured for a **2MB** flash chip
+(`CONFIG_ESPTOOLPY_FLASHSIZE_2MB`), which only leaves room for two ~960KB
+OTA slots. Adding Wi-Fi + an HTTP server for OTA roughly doubled the
+firmware's size from ~560KB to ~950KB even with size-optimized compilation
+(`CONFIG_COMPILER_OPTIMIZATION_SIZE`, enabled in `sdkconfig.defaults`) —
+**that leaves only about 3% free space in each OTA partition**, which is
+too tight to safely add any more code later without the build failing.
+
+If your board's actual flash chip is **4MB** (common on many ESP32-WROOM-32
+modules even when a project defaults to 2MB), switch to the much roomier
+layout in `partitions_4mb.csv` (two ~1.875MB OTA slots) instead:
+
+1. Check your board's real flash size: run `esptool.py flash_id`, or look
+   for "Detected flash size: ..." in the output of `idf.py -p PORT flash`.
+2. In `sdkconfig.defaults`, change:
+   ```
+   CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions_4mb.csv"
+   CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+   ```
+   (`CONFIG_ESPTOOLPY_FLASHSIZE_2MB=y` is the current default and should be
+   removed/replaced, not left alongside the 4MB line.)
+3. Delete `sdkconfig` and run `idf.py reconfigure` to regenerate it, then
+   `idf.py build`.
+
+If your board genuinely only has 2MB of flash, OTA still works today, but
+treat the 3% margin as a known fragility: any further firmware growth (more
+BLE commands, bigger presets, bug fixes with extra code) is likely to
+immediately overflow the OTA partition and fail to build, at which point
+further size-reduction work (e.g. trimming unused Wi-Fi/BT features via
+`idf.py menuconfig`) would be required.
 
 ## Building and flashing
 
@@ -146,3 +216,7 @@ not exercise BLE commands or motor behavior.
 * No Android app is included yet; any BLE Central app (or a script using a
   library such as `bleak`) that speaks the protocol above can control the
   machine.
+* OTA updates have no authentication beyond the Wi-Fi AP password and no
+  image signing/HTTPS. The 2MB-flash partition layout also leaves very
+  little headroom for firmware growth — see
+  [OTA flash size](#ota-flash-size-important).

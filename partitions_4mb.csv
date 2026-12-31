@@ -1,0 +1,11 @@
+# Name,     Type, SubType,   Offset,   Size, Flags
+# Alternate 4MB flash layout with two much roomier OTA app slots. Use this
+# instead of partitions.csv if your board's flash chip is actually 4MB (very
+# common on ESP32-WROOM-32 modules even when a project defaults to 2MB) --
+# see the "OTA flash size" section in README.md for why this matters and how
+# to switch to it.
+nvs,        data, nvs,       ,        0x6000,
+otadata,    data, ota,       ,        0x2000,
+phy_init,   data, phy,       ,        0x1000,
+ota_0,      app,  ota_0,     ,        0x1E0000,
+ota_1,      app,  ota_1,     ,        0x1E0000,

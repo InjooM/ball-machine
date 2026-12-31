@@ -4,6 +4,7 @@
 
 #include "ble_service.h"
 #include "motor_control.h"
+#include "ota_service.h"
 #include "presets.h"
 #include "pwm_channel.h"
 #include "vertical_motor.h"
@@ -34,6 +35,11 @@ void app_main(void)
     ESP_ERROR_CHECK(pwm_channel_start_ramp_task());
     ESP_ERROR_CHECK(presets_init());
     ESP_ERROR_CHECK(ble_service_init());
+
+    // Must run after every other module above has had a chance to
+    // initialize without crashing/hanging: this is what confirms a new OTA
+    // update as valid and cancels the bootloader's pending rollback.
+    ota_service_init();
 
     ESP_LOGI(TAG, "Ball machine controller ready");
 }

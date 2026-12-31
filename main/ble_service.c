@@ -11,6 +11,7 @@
 #include "motor_control.h"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
+#include "ota_service.h"
 #include "presets.h"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
@@ -40,6 +41,7 @@ typedef enum {
     CMD_CLEAR_EMERGENCY_STOP = 0x06, // (no payload)
     CMD_PRESET_SAVE = 0x07,          // [slot:1]
     CMD_PRESET_APPLY = 0x08,         // [slot:1]
+    CMD_ENTER_OTA_MODE = 0x09,       // (no payload) see ota_service.h
 } ble_command_opcode_t;
 
 typedef struct __attribute__((packed)) {
@@ -58,7 +60,10 @@ static uint16_t s_status_val_handle;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static bool s_status_subscribed;
 static uint8_t s_own_addr_type;
+static TaskHandle_t s_status_notify_task_handle;
+static bool s_shutting_down;
 
+static void enter_ota_mode_task(void *arg);
 static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                               struct ble_gatt_access_ctxt *ctxt, void *arg);
 static int status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
@@ -203,6 +208,14 @@ static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
         }
         break;
 
+    case CMD_ENTER_OTA_MODE:
+        // Responds to this write first (the BLE stack sends the ATT
+        // response before our connection gets torn down), then a deferred
+        // task switches to OTA mode so ble_service_stop() isn't called
+        // from inside this GATT callback.
+        xTaskCreate(enter_ota_mode_task, "enter_ota", 3072, NULL, 5, NULL);
+        break;
+
     default:
         return BLE_ATT_ERR_UNLIKELY;
     }
@@ -242,7 +255,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
         if (event->connect.status == 0) {
             s_conn_handle = event->connect.conn_handle;
             ESP_LOGI(TAG, "Phone connected");
-        } else {
+        } else if (!s_shutting_down) {
             start_advertising();
         }
         return 0;
@@ -253,11 +266,15 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
         s_status_subscribed = false;
         motor_control_stop_all();
         vertical_motor_jog(VERTICAL_DIR_STOP, 0);
-        start_advertising();
+        if (!s_shutting_down) {
+            start_advertising();
+        }
         return 0;
 
     case BLE_GAP_EVENT_ADV_COMPLETE:
-        start_advertising();
+        if (!s_shutting_down) {
+            start_advertising();
+        }
         return 0;
 
     case BLE_GAP_EVENT_SUBSCRIBE:
@@ -338,8 +355,46 @@ esp_err_t ble_service_init(void)
     }
 
     nimble_port_freertos_init(host_task);
-    xTaskCreate(status_notify_task, "ble_status_notify", 3072, NULL, 4, NULL);
+    xTaskCreate(status_notify_task, "ble_status_notify", 3072, NULL, 4,
+                &s_status_notify_task_handle);
 
     ESP_LOGI(TAG, "BLE service started, advertising as \"%s\"", DEVICE_NAME);
     return ESP_OK;
+}
+
+void ble_service_stop(void)
+{
+    // Prevents gap_event_handler from restarting advertising once we
+    // disconnect/stop it below.
+    s_shutting_down = true;
+
+    if (s_status_notify_task_handle != NULL) {
+        vTaskDelete(s_status_notify_task_handle);
+        s_status_notify_task_handle = NULL;
+    }
+
+    if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);
+    }
+    ble_gap_adv_stop();
+
+    // The NimBLE host/controller are intentionally left initialized rather
+    // than calling nimble_port_stop()/deinit() here: ESP32's software
+    // Wi-Fi/BT coexistence (enabled automatically once both stacks are
+    // compiled in) is designed to let an idle BLE stack and an active
+    // Wi-Fi AP share the radio, and a full NimBLE teardown path is more
+    // failure-prone to get right than simply going quiet. The device
+    // reboots shortly after OTA update mode is done anyway.
+    ESP_LOGW(TAG, "BLE service stopped for OTA update");
+}
+
+static void enter_ota_mode_task(void *arg)
+{
+    // Gives the ATT write response for CMD_ENTER_OTA_MODE a moment to go
+    // out over the air before ble_service_stop() tears down the connection
+    // from within this separate task (not from the GATT access callback
+    // itself).
+    vTaskDelay(pdMS_TO_TICKS(200));
+    ota_service_enter_update_mode();
+    vTaskDelete(NULL);
 }

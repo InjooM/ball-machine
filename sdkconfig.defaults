@@ -5,3 +5,18 @@ CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 # Bluetooth (NimBLE) for Android/phone control
 CONFIG_BT_ENABLED=y
 CONFIG_BT_NIMBLE_ENABLED=y
+
+# Custom 2-OTA-slot partition table (see partitions.csv) so firmware can be
+# updated over Wi-Fi without USB access (main/ota_service.c).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Require explicit app-side confirmation after an OTA update before it is
+# treated as valid; an app that crashes/hangs on its first boot is
+# automatically rolled back to the previous slot.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Optimize for binary size rather than the default debug build: adding
+# Wi-Fi + HTTP server for OTA roughly doubled the image size, and the
+# 2MB flash only has room for two ~960KB OTA slots.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

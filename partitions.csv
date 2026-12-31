@@ -1,0 +1,10 @@
+# Name,     Type, SubType,   Offset,   Size, Flags
+# 2MB flash layout with two OTA app slots so firmware can be updated without
+# USB (see main/ota_service.[ch]). Offsets are left blank so the generator
+# places each partition immediately after the previous one, 4KB-aligned.
+# Note: if you increase the bootloader size, update offsets to avoid overlap.
+nvs,        data, nvs,       ,        0x6000,
+otadata,    data, ota,       ,        0x2000,
+phy_init,   data, phy,       ,        0x1000,
+ota_0,      app,  ota_0,     ,        0xF0000,
+ota_1,      app,  ota_1,     ,        0xF0000,
