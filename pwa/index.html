@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Ball Machine</title>
+  <meta name="theme-color" content="#111111">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <h1>BALL MACHINE</h1>
+
+    <section id="connection">
+      <button id="connect-btn" type="button">Connect to BallMachine</button>
+      <p id="connection-status">Status: Disconnected</p>
+    </section>
+
+    <!-- Each functional motor card follows the same markup shape so
+         app.js can wire them up generically by data-motor id. -->
+    <section class="motor-card" data-motor="0">
+      <h2>Upper Motor</h2>
+      <p class="motor-value"><span class="duty-display">--</span>%</p>
+      <div class="button-row">
+        <button type="button" class="dec-btn" disabled>-10%</button>
+        <button type="button" class="stop-btn" disabled>STOP</button>
+        <button type="button" class="inc-btn" disabled>+10%</button>
+      </div>
+    </section>
+
+    <section class="motor-card" data-motor="1">
+      <h2>Lower Motor</h2>
+      <p class="motor-value"><span class="duty-display">--</span>%</p>
+      <div class="button-row">
+        <button type="button" class="dec-btn" disabled>-10%</button>
+        <button type="button" class="stop-btn" disabled>STOP</button>
+        <button type="button" class="inc-btn" disabled>+10%</button>
+      </div>
+    </section>
+
+    <section class="motor-card" data-motor="3">
+      <h2>Sweep Motor</h2>
+      <p class="motor-value"><span class="duty-display">--</span>%</p>
+      <div class="button-row">
+        <button type="button" class="dec-btn" disabled>-10%</button>
+        <button type="button" class="stop-btn" disabled>STOP</button>
+        <button type="button" class="inc-btn" disabled>+10%</button>
+      </div>
+    </section>
+
+    <section class="motor-card" data-motor="2">
+      <h2>Feeder Motor</h2>
+      <p class="motor-value"><span class="duty-display">--</span>%</p>
+      <div class="button-row">
+        <button type="button" class="dec-btn" disabled>-10%</button>
+        <button type="button" class="stop-btn" disabled>STOP</button>
+        <button type="button" class="inc-btn" disabled>+10%</button>
+      </div>
+    </section>
+
+    <section class="motor-card placeholder-card">
+      <h2>Vertical Angle Motor</h2>
+      <div class="button-row">
+        <button type="button" class="placeholder-btn" disabled>&uarr; 10% &mdash; PLACEHOLDER</button>
+        <button type="button" class="placeholder-btn" disabled>&darr; 10% &mdash; PLACEHOLDER</button>
+      </div>
+      <p class="placeholder-note">These controls are not implemented.</p>
+    </section>
+
+    <section id="estop-section">
+      <button id="estop-btn" type="button" disabled>EMERGENCY STOP</button>
+      <button id="clear-estop-btn" type="button" disabled>Clear Emergency Stop</button>
+      <p id="estop-status" hidden>EMERGENCY STOP ACTIVE</p>
+    </section>
+  </main>
+
+  <script src="ble.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

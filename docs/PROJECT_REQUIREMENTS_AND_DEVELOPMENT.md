@@ -191,11 +191,12 @@ Several control approaches were considered:
 Web Bluetooth limitations must be accepted: Chrome-compatible browsers are
 required, iOS support is unsuitable, and background BLE behavior is limited.
 
-### 6.1 Planned bare-bones PWA
+### 6.1 Bare-bones PWA
 
-The PWA has been designed but is not implemented in this repository.
+The PWA is implemented in [pwa/](../pwa). The full design plan is in
+[PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md).
 
-The intended single-screen controls are:
+The single-screen controls are:
 
 | Motor | Controls |
 | --- | --- |
@@ -205,20 +206,32 @@ The intended single-screen controls are:
 | Feeder | Increase 10%, decrease 10%, stop |
 | Vertical | Up 10%, down 10% placeholders only |
 
-PWA requirements:
+Implemented PWA requirements:
 
-- Minimal menus and visual design.
-- A clear connect/disconnect state.
-- Clamp requested values to firmware-supported limits, including the 70%
-  launcher cap.
-- Send `CMD_SET_DUTY` for the four implemented motor cards.
-- Vertical buttons must be visibly labeled as placeholders, remain disabled,
-  and never send BLE commands.
-- An emergency-stop control is strongly recommended.
-- Disable motion controls when disconnected.
-- Surface unexpected disconnection and command errors rather than pretending
-  an operation succeeded.
-- Deploy over HTTPS, as required by Web Bluetooth.
+- Minimal menus and visual design (plain HTML/CSS/JS, no framework).
+- A clear connect/disconnect/connecting/lost-connection state.
+- Clamps requested values to firmware-supported limits, including the 70%
+  launcher cap, before sending.
+- Sends `CMD_SET_DUTY` for the four implemented motor cards.
+- Vertical buttons are visibly labeled `PLACEHOLDER`, remain disabled via the
+  `disabled` attribute, and are never wired to any BLE call.
+- An emergency-stop button (`CMD_EMERGENCY_STOP`) and a separate, deliberate
+  clear-stop button (`CMD_CLEAR_EMERGENCY_STOP`).
+- Disables motion controls when disconnected or emergency-stopped.
+- Surfaces unexpected disconnection and command errors rather than pretending
+  an operation succeeded (failed commands do not optimistically update the
+  displayed duty or emergency-stop state).
+- Status notifications are treated as authoritative and correct any
+  optimistic UI updates.
+- Includes a manifest and offline-caching service worker for installability.
+
+Implemented but not yet validated on real hardware (no ESP32/Android device
+available in this development environment): stage 9 of the design plan,
+end-to-end testing against the ESP32 over actual BLE in Chrome on Android.
+Verified instead via a static-file server and browser automation using a
+mocked `BallMachineBLE` transport, which confirmed layout/ordering, the 70%
+launcher clamp, connect/disconnect/lost-connection state transitions, and
+emergency-stop activation/clearing.
 
 ## 7. OTA requirements and implemented workflow
 
@@ -346,7 +359,7 @@ Before switching:
 - Documented nRF Connect UUIDs, payloads, and little-endian encoding for
   development use.
 
-### 9.5 Android/PWA planning
+### 9.5 Android/PWA planning and implementation
 
 - Compared a native Android app, nRF Connect, Bleak tooling, BLE terminal
   approaches, and Web Bluetooth.
@@ -354,7 +367,17 @@ Before switching:
   Android-facing product.
 - Defined the minimal per-motor controls and explicit nonfunctional vertical
   placeholders.
-- Deferred PWA implementation; no web application files currently exist.
+- Implemented the full design plan in `pwa/`: static single-screen layout,
+  a `ble.js` Web Bluetooth transport module matching the GATT protocol
+  exactly (service/characteristic UUIDs, opcode encoding, packed status
+  decoding), `app.js` UI state handling (connect/connecting/connected/lost,
+  10% stepping with per-motor clamping, emergency-stop/clear-stop, error
+  surfacing), and a manifest + service worker for installability/offline app
+  shell caching.
+- Validated the implementation with a static file server and browser
+  automation against a mocked transport (no physical ESP32/Android device
+  available in this environment), confirming layout, state transitions, the
+  70% launcher clamp, and emergency-stop behavior.
 
 ### 9.6 OTA implementation
 
@@ -455,6 +478,7 @@ Validation not yet completed:
 | `sdkconfig.defaults` | NimBLE, OTA rollback, custom partitioning, and size optimization |
 | `partitions.csv` | Active 2 MB dual-OTA layout |
 | `partitions_4mb.csv` | Prepared 4 MB dual-OTA alternative |
+| `pwa/` | Bare-bones installable PWA: Web Bluetooth control UI (see `docs/PWA_DESIGN_PLAN.md`) |
 
 ## 13. Remaining priorities
 
@@ -470,7 +494,9 @@ Validation not yet completed:
    and rollback on real hardware.
 8. Add BLE authentication and signed firmware/secure boot before use in an
    untrusted environment.
-9. Implement the planned PWA and test it with Chrome on Android.
+9. Deploy the PWA over HTTPS (e.g. GitHub Pages) and test it end-to-end
+   against the real ESP32 using Chrome on Android (design plan stage 9; not
+   yet possible in this development environment).
 10. Expand hardware tests beyond startup logs to cover protocol parsing and
     safety invariants where practical.
 

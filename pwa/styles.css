@@ -1,0 +1,151 @@
+/* Minimal, high-contrast, touch-friendly styling. No animations, no
+   decorative elements, single scrolling column — per the bare-bones PWA
+   design plan (docs/PWA_DESIGN_PLAN.md). */
+
+:root {
+  color-scheme: dark;
+  --bg: #111111;
+  --card-bg: #1c1c1c;
+  --fg: #f5f5f5;
+  --muted: #999999;
+  --accent: #2d6cdf;
+  --danger: #c81e1e;
+  --danger-dark: #8e1515;
+  --disabled-bg: #3a3a3a;
+  --disabled-fg: #777777;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 1rem;
+  padding-bottom: 3rem;
+}
+
+h1 {
+  font-size: 1.5rem;
+  text-align: center;
+  letter-spacing: 0.1em;
+  margin: 0.5rem 0 1rem;
+}
+
+h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem;
+}
+
+button {
+  font-size: 1.1rem;
+  font-weight: bold;
+  padding: 0.9rem 0.5rem;
+  border: none;
+  border-radius: 0.4rem;
+  background: var(--accent);
+  color: #ffffff;
+  min-height: 3rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  background: var(--disabled-bg);
+  color: var(--disabled-fg);
+  cursor: not-allowed;
+}
+
+#connection {
+  text-align: center;
+  margin-bottom: 1.5rem;
+}
+
+#connect-btn {
+  width: 100%;
+  max-width: 320px;
+}
+
+#connection-status {
+  font-size: 1rem;
+  color: var(--muted);
+  margin-top: 0.5rem;
+}
+
+#connection-status.connected {
+  color: #4caf50;
+}
+
+#connection-status.error {
+  color: var(--danger);
+}
+
+.motor-card {
+  background: var(--card-bg);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.motor-value {
+  font-size: 1.4rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.duty-display {
+  font-variant-numeric: tabular-nums;
+}
+
+.button-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.placeholder-card .button-row {
+  grid-template-columns: 1fr 1fr;
+}
+
+.placeholder-btn {
+  background: transparent;
+  border: 2px dashed var(--disabled-fg);
+  color: var(--disabled-fg);
+}
+
+.placeholder-note {
+  color: var(--muted);
+  font-size: 0.85rem;
+  margin: 0.5rem 0 0;
+}
+
+#estop-section {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+#estop-btn {
+  background: var(--danger);
+  width: 100%;
+}
+
+#clear-estop-btn {
+  background: var(--danger-dark);
+  width: 100%;
+}
+
+#estop-status {
+  text-align: center;
+  color: var(--danger);
+  font-weight: bold;
+  font-size: 1.1rem;
+}

@@ -10,6 +10,9 @@ For the full requirements, design decisions, implementation history,
 unsuccessful approaches, validation record, and remaining work, see
 [docs/PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md](docs/PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md).
 
+A bare-bones installable control app lives in [pwa/](pwa); see
+[docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md) for its design.
+
 ## Hardware
 
 | Motor | Driver | GPIO(s) | PWM group |
@@ -56,6 +59,13 @@ Notes:
 │   ├── ble_service.[ch]       NimBLE GATT command/status service for phone control
 │   ├── ota_service.[ch]       Wi-Fi AP + HTTP server for wireless firmware updates
 │   └── ball_machine.c         app_main: wires all modules together at boot
+├── pwa                        Bare-bones installable Web Bluetooth control app
+│   ├── index.html             Single-screen layout
+│   ├── app.js                 UI state and event handlers
+│   ├── ble.js                 Web Bluetooth transport + protocol encode/decode
+│   ├── styles.css             Minimal responsive styling
+│   ├── manifest.json          Home-screen installation metadata
+│   └── service-worker.js      Offline caching of the application shell
 └── README.md                  This file
 ```
 
@@ -195,6 +205,27 @@ idf.py -p PORT flash monitor
 `sdkconfig`, running `idf.py reconfigure` will regenerate it from the
 defaults file.
 
+## PWA control app
+
+[pwa/](pwa) is a bare-bones, installable Progressive Web App that controls
+the Upper, Lower, Feeder, and Sweep motors (±10% steps, Stop) over Web
+Bluetooth, plus an Emergency Stop / Clear Emergency Stop pair. The Vertical
+Angle Motor buttons are intentionally non-functional placeholders (see
+[docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md)).
+
+It is plain HTML/CSS/JS with no build step or framework. Web Bluetooth
+requires a secure context, so serve it over HTTPS (e.g. GitHub Pages) and
+open it in Chrome on Android:
+
+```
+cd pwa
+python3 -m http.server 8000   # any static HTTPS-capable host works too
+```
+
+Then use Chrome's "Add to Home screen" / "Install app" prompt to install it.
+Connecting still requires pressing "Connect to BallMachine" and picking the
+device from the browser's native Bluetooth device picker.
+
 ## Testing
 
 `pytest_ball_machine.py` boots the firmware (on real ESP32 hardware, via
@@ -202,6 +233,11 @@ defaults file.
 four simple motors and the vertical motor are configured, that BLE
 advertising starts, and that the controller reaches its ready state. It does
 not exercise BLE commands or motor behavior.
+
+The PWA has no automated test suite (no BLE emulator is available); it was
+manually verified against a mocked Bluetooth transport for layout, state
+transitions, duty clamping, and emergency-stop behavior, but has not yet been
+exercised against real ESP32 hardware over actual Bluetooth.
 
 ## Troubleshooting
 
@@ -217,9 +253,9 @@ not exercise BLE commands or motor behavior.
 * No BLE pairing/bonding/encryption.
 * Vertical angle is not persisted across reboot or power loss; re-home after
   every power cycle.
-* No Android app is included yet; any BLE Central app (or a script using a
-  library such as `bleak`) that speaks the protocol above can control the
-  machine.
+* The [pwa/](pwa) control app has not been tested against real ESP32
+  hardware over actual Bluetooth; any other BLE Central app (or a script
+  using a library such as `bleak`) can also control the machine.
 * OTA updates have no authentication beyond the Wi-Fi AP password and no
   image signing/HTTPS. The 2MB-flash partition layout also leaves very
   little headroom for firmware growth — see
