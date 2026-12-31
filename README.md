@@ -6,6 +6,10 @@
 Firmware for an ESP32-based ball machine with five independently-controlled
 motors, driven over PWM and commandable from an Android phone over BLE.
 
+For the full requirements, design decisions, implementation history,
+unsuccessful approaches, validation record, and remaining work, see
+[docs/PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md](docs/PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md).
+
 ## Hardware
 
 | Motor | Driver | GPIO(s) | PWM group |
