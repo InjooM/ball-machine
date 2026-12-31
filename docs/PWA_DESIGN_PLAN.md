@@ -46,13 +46,12 @@ without animations or decorative elements.
 
 | Motor | Minimum | Maximum | Step |
 |---|---:|---:|---:|
-| Upper | 0% | 70% | 10% |
-| Lower | 0% | 70% | 10% |
+| Upper | 0% | 100% | 10% |
+| Lower | 0% | 100% | 10% |
 | Sweep | 0% | 100% | 10% |
 | Feeder | 0% | 100% | 10% |
 
-Upper and Lower are capped at 70% by the existing firmware in
-[motor_control.h](../main/motor_control.h).
+All four motors are capped at 100% by the firmware.
 
 ### Increase
 
@@ -209,7 +208,7 @@ Web Bluetooth requires a secure context:
 - All controls fit on one vertically scrolling screen.
 - No menus or secondary screens exist.
 - Each functional motor changes in exact 10% increments.
-- Upper/Lower never display or request over 70%.
+- Upper/Lower never display or request over 100%.
 - Sweep/Feeder never display or request over 100%.
 - Stop sends 0% only for its associated motor.
 - Vertical buttons are unmistakably placeholders and send nothing.

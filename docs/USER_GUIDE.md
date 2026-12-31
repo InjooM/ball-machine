@@ -67,8 +67,8 @@ therefore take about two seconds to ramp fully down from 100%.
 
 | Motor | Available range |
 | --- | ---: |
-| Upper launcher | 0%-70% |
-| Lower launcher | 0%-70% |
+| Upper launcher | 0%-100% |
+| Lower launcher | 0%-100% |
 | Sweep | 0%-100% |
 | Feeder | 0%-100% |
 
