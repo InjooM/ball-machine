@@ -10,7 +10,6 @@ You need:
 - An Android phone with Bluetooth and Wi-Fi.
 - Google Chrome on the phone.
 - The ball machine powered on with the ESP32 firmware already installed.
-- The HTTPS address where the Ball Machine PWA is hosted.
 - For an OTA update, a trusted `ball_machine.bin` firmware file.
 
 > **Safety:** Keep people, animals, clothing, and loose objects away from all
@@ -20,16 +19,18 @@ You need:
 
 ## Part 1: Open or install the PWA
 
-The PWA must be hosted on a secure **HTTPS** website. Opening the files
-directly or using an ordinary HTTP address on another device will not allow
-Chrome to use Bluetooth.
+The PWA is hosted securely through GitHub Pages at:
 
-1. Open the supplied PWA website in **Chrome on Android**.
+<https://injoom.github.io/ball-machine/>
+
+1. Open that address in **Chrome on Android**.
 2. To install it like an app, open Chrome's menu and choose **Install app** or
    **Add to Home screen**.
 3. Open **Ball Machine** from the new home-screen icon.
 
 Installation is optional. You can also use the PWA directly in Chrome.
+Do not open copied PWA files directly or through an ordinary HTTP address;
+Chrome requires the secure HTTPS GitHub Pages address to use Bluetooth.
 
 ## Part 2: Connect to the ESP32
 
@@ -50,7 +51,8 @@ If `BallMachine` does not appear:
 - Move the phone closer to the ESP32.
 - Make sure another phone or BLE app is not already connected.
 - Turn the ESP32 off and back on, then try again.
-- Confirm that you are using Chrome on Android and an HTTPS PWA address.
+- Confirm that you are using Chrome on Android and this exact address:
+  <https://injoom.github.io/ball-machine/>.
 
 ## Part 3: Operate the machine
 
@@ -190,7 +192,8 @@ The ESP32 reboots automatically. Its update Wi-Fi disappears and
 `BallMachine` begins advertising over Bluetooth again when startup succeeds.
 
 Reconnect the phone to its normal Wi-Fi network, reopen the PWA, and connect
-to `BallMachine`.
+to `BallMachine`. The PWA address is:
+<https://injoom.github.io/ball-machine/>.
 
 ### Cancel without updating
 

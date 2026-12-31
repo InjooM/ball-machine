@@ -8,6 +8,8 @@ like nRF Connect. See
 for why this approach was selected.
 
 The implementation lives in [pwa/](../pwa).
+The deployed PWA is available at
+<https://injoom.github.io/ball-machine/>.
 
 ## 1. Single-screen interface
 
@@ -183,10 +185,13 @@ necessary. Plain HTML, CSS, and JavaScript are sufficient.
 
 ## 8. Deployment
 
-Web Bluetooth requires a secure context:
+The PWA is deployed through GitHub Pages at:
 
-- Host the files over HTTPS, such as GitHub Pages.
-- Open the site in Chrome on Android.
+<https://injoom.github.io/ball-machine/>
+
+Web Bluetooth requires this secure HTTPS context:
+
+- Open the deployed site in Chrome on Android.
 - Select **Install app** or **Add to Home screen**.
 - The application shell can work offline after installation.
 - BLE connection still requires a user action such as pressing Connect.

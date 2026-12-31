@@ -194,7 +194,8 @@ required, iOS support is unsuitable, and background BLE behavior is limited.
 ### 6.1 Bare-bones PWA
 
 The PWA is implemented in [pwa/](../pwa). The full design plan is in
-[PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md).
+[PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md). It is deployed through GitHub Pages
+at <https://injoom.github.io/ball-machine/>.
 
 The single-screen controls are:
 
@@ -495,9 +496,9 @@ Validation not yet completed:
    and rollback on real hardware.
 8. Add BLE authentication and signed firmware/secure boot before use in an
    untrusted environment.
-9. Deploy the PWA over HTTPS (e.g. GitHub Pages) and test it end-to-end
-   against the real ESP32 using Chrome on Android (design plan stage 9; not
-   yet possible in this development environment).
+9. Test the deployed PWA at <https://injoom.github.io/ball-machine/>
+   end-to-end against the real ESP32 using Chrome on Android (design plan
+   stage 9; not yet possible in this development environment).
 10. Expand hardware tests beyond startup logs to cover protocol parsing and
     safety invariants where practical.
 
