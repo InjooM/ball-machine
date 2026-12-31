@@ -31,7 +31,7 @@
 
 // --- Duty ramping ------------------------------------------------------
 // All duty-cycle changes are ramped for safety instead of stepping instantly.
-#define PWM_RAMP_FULL_SCALE_MS      3000 // time to ramp from 0% to 100%
+#define PWM_RAMP_FULL_SCALE_MS      2000 // time to ramp from 0% to 100%
 #define PWM_RAMP_UPDATE_INTERVAL_MS 20
 
 // --- Vertical angle estimation ---------------------------------------
