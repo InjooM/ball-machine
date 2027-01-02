@@ -2,7 +2,7 @@
 // requires live connectivity to the ESP32) when offline or on a flaky
 // connection. Bump CACHE_NAME whenever any cached file changes so clients
 // pick up the update instead of being stuck on a stale cache.
-const CACHE_NAME = "ball-machine-shell-v1";
+const CACHE_NAME = "ball-machine-shell-v2";
 const SHELL_FILES = [
   "./",
   "./index.html",
