@@ -44,6 +44,8 @@ Current hardware configuration:
 - LEDC uses 10-bit duty resolution.
 - A full-scale 0%-to-100% transition takes 2,000 ms, updated every 20 ms.
 - Upper and lower launcher duty is capped at 100%.
+- Nonzero Speed/Spin launcher commands use a 10% minimum wheel duty and
+  automatically reduce differential near the 10%/100% boundaries.
 - Feeder, sweep, and vertical commands accept 0%-100%.
 - GPIO26 and GPIO27 are mutually exclusive. Direction changes first ramp the
   active side to zero before enabling the opposite side.
@@ -135,6 +137,8 @@ All multibyte values are little-endian.
 | `0x07` | Save preset | `slot:u8` (0-7) |
 | `0x08` | Apply preset | `slot:u8` (0-7) |
 | `0x09` | Enter OTA mode | None |
+| `0x0A` | Set launcher mix | `speed_percent:u8`, `spin_percent:i8`, `gain_percent:u8` |
+| `0x0B` | Control heartbeat | None |
 
 Motor IDs:
 
@@ -163,6 +167,18 @@ every 500 ms. Its fields are:
 7. `duty_lower_percent:u8`
 8. `duty_feeder_percent:u8`
 9. `duty_sweep_percent:u8`
+10. `launcher_speed_percent:u8`
+11. `launcher_spin_percent:i8`
+12. `launcher_gain_percent:u8`
+13. `requested_feeder_duty_percent:u8`
+14. `feeder_interlocked:u8`
+15. `command_timed_out:u8`
+
+The PWA sends a heartbeat once per second. If neither a heartbeat nor a
+control command arrives for three seconds while launcher/feeder motion is
+requested, firmware stops both throwing wheels and the Feeder. A launcher
+mix change pauses an active Feeder for two seconds before restoring its
+requested duty.
 
 ### 5.3 Current BLE security limitation
 
@@ -193,16 +209,17 @@ required, iOS support is unsuitable, and background BLE behavior is limited.
 
 ### 6.1 Bare-bones PWA
 
-The PWA is implemented in [pwa/](../pwa). The full design plan is in
-[PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md). It is deployed through GitHub Pages
-at <https://injoom.github.io/ball-machine/>.
+The PWA is implemented in the repository-root web files
+([index.html](../index.html), [app.js](../app.js), and [ble.js](../ble.js)).
+The full design plan is in [PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md). It is
+deployed through GitHub Pages at
+<https://injoom.github.io/ball-machine/>.
 
 The single-screen controls are:
 
-| Motor | Controls |
+| Area | Controls |
 | --- | --- |
-| Upper | Increase 10%, decrease 10%, stop |
-| Lower | Increase 10%, decrease 10%, stop |
+| Throwing wheels | Speed 0%-100%, Spin -100% to +100%, Spin Strength 0%-50%, presets, Stop |
 | Sweep | Increase 10%, decrease 10%, stop |
 | Feeder | Increase 10%, decrease 10%, stop |
 | Vertical | Up 10%, down 10% placeholders only |
@@ -211,9 +228,11 @@ Implemented PWA requirements:
 
 - Minimal menus and visual design (plain HTML/CSS/JS, no framework).
 - A clear connect/disconnect/connecting/lost-connection state.
-- Clamps requested values to the firmware-supported 100% limit before
-  sending.
-- Sends `CMD_SET_DUTY` for the four implemented motor cards.
+- Sends atomic `CMD_SET_LAUNCHER_MIX` writes after a 75 ms slider debounce and
+  displays firmware-reported Upper/Lower duties.
+- Sends a one-second heartbeat and displays feeder-interlock/control-timeout
+  states.
+- Retains `CMD_SET_DUTY` for Feeder and Sweep.
 - Vertical buttons are visibly labeled `PLACEHOLDER`, remain disabled via the
   `disabled` attribute, and are never wired to any BLE call.
 - An emergency-stop button (`CMD_EMERGENCY_STOP`) and a separate, deliberate
@@ -230,9 +249,9 @@ Implemented but not yet validated on real hardware (no ESP32/Android device
 available in this development environment): stage 9 of the design plan,
 end-to-end testing against the ESP32 over actual BLE in Chrome on Android.
 Verified instead via a static-file server and browser automation using a
-mocked `BallMachineBLE` transport, which confirmed layout/ordering, the 100%
-launcher clamp, connect/disconnect/lost-connection state transitions, and
-emergency-stop activation/clearing.
+mocked `BallMachineBLE` transport, which confirmed extended status rendering,
+debounced launcher writes, spin presets, connect/disconnect states, and
+feeder-interlock visibility.
 
 ## 7. OTA requirements and implemented workflow
 
@@ -369,8 +388,9 @@ Before switching:
   Android-facing product.
 - Defined the minimal per-motor controls and explicit nonfunctional vertical
   placeholders.
-- Implemented the full design plan in `pwa/`: static single-screen layout,
-  a `ble.js` Web Bluetooth transport module matching the GATT protocol
+- Implemented the design in the repository-root web files: static
+  single-screen layout, a `ble.js` Web Bluetooth transport module matching
+  the GATT protocol
   exactly (service/characteristic UUIDs, opcode encoding, packed status
   decoding), `app.js` UI state handling (connect/connecting/connected/lost,
   10% stepping with per-motor clamping, emergency-stop/clear-stop, error
@@ -380,6 +400,11 @@ Before switching:
   automation against a mocked transport (no physical ESP32/Android device
   available in this environment), confirming layout, state transitions, the
   100% launcher clamp, and emergency-stop behavior.
+- Replaced the raw Upper/Lower primary controls with firmware-mixed Speed,
+  Spin, and programmable Gain controls. Added atomic opcode `0x0A`, extended
+  status, 75 ms PWA write throttling, spin presets, actual wheel-duty
+  readouts, a two-second feeder spin-up interlock, and a one-second
+  heartbeat/three-second firmware timeout.
 
 ### 9.6 OTA implementation
 
@@ -470,6 +495,7 @@ Validation not yet completed:
 | --- | --- |
 | `main/pin_config.h` | Pins, PWM frequencies/resolution, ramp timing, vertical calibration |
 | `main/pwm_channel.[ch]` | Generic LEDC registration, ramping, and emergency stop |
+| `main/launcher_mixer.[ch]` | Pure bounded Speed/Spin/Gain mixer for Upper/Lower duties |
 | `main/motor_control.[ch]` | Upper, lower, feeder, and sweep control |
 | `main/vertical_motor.[ch]` | Direction interlock, jog, homing, estimate, and seek |
 | `main/presets.[ch]` | Eight NVS-backed shot presets |
@@ -480,7 +506,7 @@ Validation not yet completed:
 | `sdkconfig.defaults` | NimBLE, OTA rollback, custom partitioning, and size optimization |
 | `partitions.csv` | Active 2 MB dual-OTA layout |
 | `partitions_4mb.csv` | Prepared 4 MB dual-OTA alternative |
-| `pwa/` | Bare-bones installable PWA: Web Bluetooth control UI (see `docs/PWA_DESIGN_PLAN.md`) |
+| `index.html`, `app.js`, `ble.js`, `styles.css` | GitHub Pages PWA and Web Bluetooth control UI |
 
 ## 13. Remaining priorities
 

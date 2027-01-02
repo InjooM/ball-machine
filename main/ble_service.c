@@ -3,8 +3,10 @@
 #include <string.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/timers.h"
 #include "host/ble_hs.h"
 #include "host/ble_uuid.h"
 #include "host/util/util.h"
@@ -20,6 +22,8 @@
 static const char *TAG = "ble_service";
 #define DEVICE_NAME "BallMachine"
 #define STATUS_NOTIFY_INTERVAL_MS 500
+#define CONTROL_TIMEOUT_MS 3000
+#define FEEDER_SPINUP_DELAY_MS 2000
 
 // Custom 128-bit UUIDs (not derived from any public BLE spec).
 static const ble_uuid128_t s_service_uuid = BLE_UUID128_INIT(
@@ -42,6 +46,8 @@ typedef enum {
     CMD_PRESET_SAVE = 0x07,          // [slot:1]
     CMD_PRESET_APPLY = 0x08,         // [slot:1]
     CMD_ENTER_OTA_MODE = 0x09,       // (no payload) see ota_service.h
+    CMD_SET_LAUNCHER_MIX = 0x0a,     // [speed:u8][spin:i8][gain:u8]
+    CMD_HEARTBEAT = 0x0b,            // (no payload)
 } ble_command_opcode_t;
 
 typedef struct __attribute__((packed)) {
@@ -54,16 +60,31 @@ typedef struct __attribute__((packed)) {
     uint8_t duty_lower_percent;
     uint8_t duty_feeder_percent;
     uint8_t duty_sweep_percent;
+    uint8_t launcher_speed_percent;
+    int8_t launcher_spin_percent;
+    uint8_t launcher_gain_percent;
+    uint8_t requested_feeder_duty_percent;
+    uint8_t feeder_interlocked;
+    uint8_t command_timed_out;
 } ble_status_t;
+
+_Static_assert(sizeof(ble_status_t) == 18,
+               "PWA status decoder requires an 18-byte status payload");
 
 static uint16_t s_status_val_handle;
 static uint16_t s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
 static bool s_status_subscribed;
 static uint8_t s_own_addr_type;
 static TaskHandle_t s_status_notify_task_handle;
+static TimerHandle_t s_feeder_interlock_timer;
 static bool s_shutting_down;
+static bool s_feeder_interlocked;
+static bool s_command_timed_out;
+static uint8_t s_requested_feeder_duty_percent;
+static int64_t s_last_control_command_us;
 
 static void enter_ota_mode_task(void *arg);
+static void feeder_interlock_timer_cb(TimerHandle_t timer);
 static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
                               struct ble_gatt_access_ctxt *ctxt, void *arg);
 static int status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
@@ -108,7 +129,94 @@ static void build_status(ble_status_t *status)
         .duty_lower_percent = motor_control_get_duty_percent(MOTOR_LOWER),
         .duty_feeder_percent = motor_control_get_duty_percent(MOTOR_FEEDER),
         .duty_sweep_percent = motor_control_get_duty_percent(MOTOR_SWEEP),
+        .launcher_speed_percent =
+            motor_control_get_launcher_speed_percent(),
+        .launcher_spin_percent =
+            motor_control_get_launcher_spin_percent(),
+        .launcher_gain_percent =
+            motor_control_get_launcher_gain_percent(),
+        .requested_feeder_duty_percent =
+            s_requested_feeder_duty_percent,
+        .feeder_interlocked = s_feeder_interlocked,
+        .command_timed_out = s_command_timed_out,
     };
+}
+
+static uint8_t clamp_percent(uint8_t percent)
+{
+    return percent > 100 ? 100 : percent;
+}
+
+static void record_control_activity(bool clear_timeout)
+{
+    s_last_control_command_us = esp_timer_get_time();
+    if (clear_timeout) {
+        s_command_timed_out = false;
+    }
+}
+
+static void cancel_feeder_interlock(bool clear_requested_duty)
+{
+    if (s_feeder_interlock_timer != NULL) {
+        xTimerStop(s_feeder_interlock_timer, 0);
+    }
+    s_feeder_interlocked = false;
+    if (clear_requested_duty) {
+        s_requested_feeder_duty_percent = 0;
+    }
+}
+
+static void start_feeder_interlock(void)
+{
+    if (s_requested_feeder_duty_percent == 0 ||
+        s_feeder_interlock_timer == NULL) {
+        return;
+    }
+
+    motor_control_set_duty_percent(MOTOR_FEEDER, 0);
+    s_feeder_interlocked = true;
+    if (xTimerReset(s_feeder_interlock_timer, 0) != pdPASS) {
+        s_feeder_interlocked = false;
+        s_requested_feeder_duty_percent = 0;
+        ESP_LOGE(TAG, "Failed to start feeder spin-up interlock timer");
+    }
+}
+
+static void feeder_interlock_timer_cb(TimerHandle_t timer)
+{
+    (void)timer;
+    s_feeder_interlocked = false;
+    if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE &&
+        !s_command_timed_out &&
+        !motor_control_is_emergency_stopped() &&
+        motor_control_get_launcher_speed_percent() > 0) {
+        motor_control_set_duty_percent(
+            MOTOR_FEEDER, s_requested_feeder_duty_percent);
+    }
+}
+
+static void check_control_timeout(void)
+{
+    if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE ||
+        s_command_timed_out ||
+        s_last_control_command_us == 0) {
+        return;
+    }
+
+    int64_t elapsed_ms =
+        (esp_timer_get_time() - s_last_control_command_us) / 1000;
+    bool motion_requested =
+        motor_control_get_launcher_speed_percent() > 0 ||
+        s_requested_feeder_duty_percent > 0;
+    if (motion_requested && elapsed_ms > CONTROL_TIMEOUT_MS) {
+        uint8_t gain = motor_control_get_launcher_gain_percent();
+        motor_control_set_launcher_mix(0, 0, gain);
+        motor_control_set_duty_percent(MOTOR_FEEDER, 0);
+        cancel_feeder_interlock(true);
+        s_command_timed_out = true;
+        ESP_LOGE(TAG,
+                 "Control command timeout; launcher and feeder stopped");
+    }
 }
 
 static int status_access_cb(uint16_t conn_handle, uint16_t attr_handle,
@@ -146,7 +254,19 @@ static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
         if (len < 3 || buf[1] >= MOTOR_COUNT) {
             return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
         }
-        motor_control_set_duty_percent((motor_id_t)buf[1], buf[2]);
+        record_control_activity(true);
+        if (buf[1] == MOTOR_FEEDER) {
+            s_requested_feeder_duty_percent = clamp_percent(buf[2]);
+            if (!s_feeder_interlocked) {
+                motor_control_set_duty_percent(
+                    MOTOR_FEEDER, s_requested_feeder_duty_percent);
+            }
+        } else {
+            if (buf[1] == MOTOR_UPPER || buf[1] == MOTOR_LOWER) {
+                start_feeder_interlock();
+            }
+            motor_control_set_duty_percent((motor_id_t)buf[1], buf[2]);
+        }
         break;
 
     case CMD_VERTICAL_JOG:
@@ -180,11 +300,14 @@ static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
     }
 
     case CMD_EMERGENCY_STOP:
+        cancel_feeder_interlock(true);
         motor_control_emergency_stop();
+        record_control_activity(true);
         break;
 
     case CMD_CLEAR_EMERGENCY_STOP:
         motor_control_clear_emergency_stop();
+        record_control_activity(true);
         break;
 
     case CMD_PRESET_SAVE: {
@@ -206,6 +329,10 @@ static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
         if (presets_apply(buf[1]) != ESP_OK) {
             return BLE_ATT_ERR_UNLIKELY;
         }
+        s_requested_feeder_duty_percent =
+            motor_control_get_duty_percent(MOTOR_FEEDER);
+        start_feeder_interlock();
+        record_control_activity(true);
         break;
 
     case CMD_ENTER_OTA_MODE:
@@ -214,6 +341,37 @@ static int command_access_cb(uint16_t conn_handle, uint16_t attr_handle,
         // task switches to OTA mode so ble_service_stop() isn't called
         // from inside this GATT callback.
         xTaskCreate(enter_ota_mode_task, "enter_ota", 3072, NULL, 5, NULL);
+        break;
+
+    case CMD_SET_LAUNCHER_MIX: {
+        if (len < 4) {
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+        int8_t spin_percent = (int8_t)buf[2];
+        if (buf[1] > 100 ||
+            spin_percent < -100 || spin_percent > 100 ||
+            buf[3] > LAUNCHER_MAX_SPIN_GAIN_PERCENT) {
+            return BLE_ATT_ERR_INVALID_ATTR_VALUE_LEN;
+        }
+
+        bool changed =
+            buf[1] != motor_control_get_launcher_speed_percent() ||
+            spin_percent != motor_control_get_launcher_spin_percent() ||
+            buf[3] != motor_control_get_launcher_gain_percent();
+        motor_control_set_launcher_mix(buf[1], spin_percent, buf[3]);
+        record_control_activity(true);
+
+        if (buf[1] == 0) {
+            motor_control_set_duty_percent(MOTOR_FEEDER, 0);
+            cancel_feeder_interlock(true);
+        } else if (changed) {
+            start_feeder_interlock();
+        }
+        break;
+    }
+
+    case CMD_HEARTBEAT:
+        record_control_activity(false);
         break;
 
     default:
@@ -254,6 +412,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
     case BLE_GAP_EVENT_CONNECT:
         if (event->connect.status == 0) {
             s_conn_handle = event->connect.conn_handle;
+            record_control_activity(true);
             ESP_LOGI(TAG, "Phone connected");
         } else if (!s_shutting_down) {
             start_advertising();
@@ -264,6 +423,8 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
         ESP_LOGW(TAG, "Phone disconnected; stopping all motors");
         s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
         s_status_subscribed = false;
+        cancel_feeder_interlock(true);
+        s_command_timed_out = false;
         motor_control_stop_all();
         vertical_motor_jog(VERTICAL_DIR_STOP, 0);
         if (!s_shutting_down) {
@@ -291,6 +452,7 @@ static int gap_event_handler(struct ble_gap_event *event, void *arg)
 static void status_notify_task(void *arg)
 {
     while (1) {
+        check_control_timeout();
         if (s_status_subscribed && s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
             ble_gatts_chr_updated(s_status_val_handle);
         }
@@ -355,6 +517,16 @@ esp_err_t ble_service_init(void)
     }
 
     nimble_port_freertos_init(host_task);
+    s_feeder_interlock_timer =
+        xTimerCreate("feeder_spinup",
+                     pdMS_TO_TICKS(FEEDER_SPINUP_DELAY_MS),
+                     pdFALSE,
+                     NULL,
+                     feeder_interlock_timer_cb);
+    if (s_feeder_interlock_timer == NULL) {
+        ESP_LOGE(TAG, "Failed to create feeder spin-up interlock timer");
+        return ESP_ERR_NO_MEM;
+    }
     xTaskCreate(status_notify_task, "ble_status_notify", 3072, NULL, 4,
                 &s_status_notify_task_handle);
 
@@ -372,6 +544,7 @@ void ble_service_stop(void)
         vTaskDelete(s_status_notify_task_handle);
         s_status_notify_task_handle = NULL;
     }
+    cancel_feeder_interlock(true);
 
     if (s_conn_handle != BLE_HS_CONN_HANDLE_NONE) {
         ble_gap_terminate(s_conn_handle, BLE_ERR_REM_USER_CONN_TERM);

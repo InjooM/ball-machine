@@ -56,7 +56,36 @@ If `BallMachine` does not appear:
 
 ## Part 3: Operate the machine
 
-Each working motor has three buttons:
+### Throwing-wheel Speed and Spin
+
+The Upper and Lower throwing wheels are controlled together:
+
+- **Speed** controls their average power from 0% to 100%.
+- **Spin** controls the difference between the two wheels:
+  - **Flat (0%)** runs them at approximately the same duty.
+  - **Topspin (+)** makes the Lower wheel run faster.
+  - **Backspin / Slice (-)** makes the Upper wheel run faster.
+- **Spin strength** controls how strongly the Spin setting changes the wheel
+  difference. It starts at 30% and can be adjusted from 0% to 50%.
+- **Slice**, **Flat**, **Topspin**, and **Heavy** are quick Spin presets.
+- **STOP THROWING WHEELS** sets Speed to 0%.
+
+The app displays the resulting **Upper wheel** and **Lower wheel** duties
+under the sliders. These values may not match the simple raw calculation near
+minimum or maximum Speed:
+
+- A nonzero Speed uses at least 10% duty so a wheel is not intentionally
+  commanded below the configured startup threshold.
+- Near 10% or 100% Speed, the ESP32 automatically reduces available Spin so
+  both wheels remain between 10% and 100% while preserving the requested
+  average Speed.
+
+Start with a low Speed, Flat Spin, and the default 30% Spin strength. Increase
+one setting at a time and test with the launch area clear.
+
+### Sweep and Feeder
+
+Sweep and Feeder each retain three buttons:
 
 - **+10%** increases its requested speed by 10 percentage points.
 - **-10%** decreases its requested speed by 10 percentage points.
@@ -65,24 +94,29 @@ Each working motor has three buttons:
 The motors change speed gradually rather than instantly. A normal stop can
 therefore take about two seconds to ramp fully down from 100%.
 
-### Motor limits
+When Speed, Spin, or Spin strength changes while the Feeder is running, the
+ESP32 pauses the Feeder for two seconds so the throwing wheels can spin up.
+The page displays **Feeder paused while throwing wheels spin up** during this
+delay, then restores the requested Feeder duty.
+
+### Duty limits
 
 | Motor | Available range |
 | --- | ---: |
-| Upper launcher | 0%-100% |
-| Lower launcher | 0%-100% |
+| Throwing-wheel Speed | 0%-100% |
+| Spin | -100% to +100% |
+| Spin strength | 0%-50% |
 | Sweep | 0%-100% |
 | Feeder | 0%-100% |
-
-The app will not request more than the listed maximum.
 
 Recommended startup order:
 
 1. Make sure the launch area is clear.
-2. Start at 10%.
-3. Increase one motor at a time.
+2. Set Spin to **Flat** and Speed to a low value.
+3. Increase one setting at a time.
 4. Observe the machine after every change.
-5. Use that motor's **STOP** button when it should stop normally.
+5. Use **STOP THROWING WHEELS** and the individual Feeder/Sweep Stop buttons
+   when finished.
 
 ### Vertical Angle Motor
 
@@ -111,6 +145,12 @@ Clearing the emergency stop does **not** automatically restart the motors.
 Press **Disconnect** when finished. If the Bluetooth connection is lost
 unexpectedly, the page displays **Connection lost** and disables its controls.
 The ESP32 independently begins a normal motor ramp-down.
+
+The PWA also sends a safety heartbeat once per second. If the ESP32 receives
+no heartbeat or control command for three seconds while the throwing wheels
+or Feeder are requested, it stops those motors and the page displays
+**CONTROL LINK TIMED OUT**. Move a control again only after confirming the
+phone connection and machine area are safe.
 
 Do not assume that an unresponsive phone has stopped the machine. Use the
 physical power cutoff if the machine does not respond as expected.

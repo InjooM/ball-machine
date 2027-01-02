@@ -183,6 +183,7 @@ void pwm_channel_emergency_stop_all(void)
     for (uint8_t i = 0; i < s_channel_count; i++) {
         pwm_channel_t *ch = &s_channels[i];
         if (ch->in_use) {
+            ch->target_duty_count = 0;
             apply_duty(ch, 0);
         }
     }

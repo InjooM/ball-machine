@@ -1,5 +1,6 @@
 idf_component_register(SRCS "ball_machine.c"
                              "pwm_channel.c"
+                             "launcher_mixer.c"
                              "motor_control.c"
                              "vertical_motor.c"
                              "presets.c"
@@ -8,4 +9,4 @@ idf_component_register(SRCS "ball_machine.c"
                     INCLUDE_DIRS "."
                     PRIV_REQUIRES "driver" "bt" "nvs_flash" "app_update"
                                   "esp_http_server" "esp_wifi" "esp_netif"
-                                  "esp_event")
+                                  "esp_event" "esp_timer")

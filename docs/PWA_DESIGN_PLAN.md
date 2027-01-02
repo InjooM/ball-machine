@@ -7,7 +7,9 @@ like nRF Connect. See
 [PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md](PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md)
 for why this approach was selected.
 
-The implementation lives in [pwa/](../pwa).
+The implementation lives in the repository root:
+[`index.html`](../index.html), [`app.js`](../app.js), [`ble.js`](../ble.js),
+and [`styles.css`](../styles.css).
 The deployed PWA is available at
 <https://injoom.github.io/ball-machine/>.
 
@@ -21,11 +23,18 @@ BALL MACHINE
 [ Connect to BallMachine ]
 Status: Disconnected
 
-Upper Motor                 0%
-[ -10% ] [ STOP ] [ +10% ]
+Speed                       50%
+[ 0% ─────────●──────── 100% ]
 
-Lower Motor                 0%
-[ -10% ] [ STOP ] [ +10% ]
+Spin                  Flat (0%)
+[ Backspin ───●──────── Topspin ]
+[ Slice ] [ Flat ] [ Topspin ] [ Heavy ]
+
+Spin strength                30%
+[ 0% ─────────●───────── 50% ]
+
+Upper wheel: 50%    Lower wheel: 50%
+[ STOP THROWING WHEELS ]
 
 Sweep Motor                 0%
 [ -10% ] [ STOP ] [ +10% ]
@@ -44,34 +53,38 @@ These controls are not implemented.
 The page should use large, touch-friendly buttons and high-contrast text,
 without animations or decorative elements.
 
-## 2. Motor behavior
+## 2. Throwing-wheel behavior
 
-| Motor | Minimum | Maximum | Step |
+| Control | Minimum | Maximum | Step/default |
 |---|---:|---:|---:|
-| Upper | 0% | 100% | 10% |
-| Lower | 0% | 100% | 10% |
-| Sweep | 0% | 100% | 10% |
-| Feeder | 0% | 100% | 10% |
+| Speed | 0% | 100% | 1% |
+| Spin | -100% | +100% | 5% |
+| Spin strength (gain) | 0% | 50% | 30% default |
 
-All four motors are capped at 100% by the firmware.
+The firmware, not the PWA, is authoritative for mixing Speed and Spin:
 
-### Increase
+```text
+upper = speed × (1 - gain × spin)
+lower = speed × (1 + gain × spin)
+```
 
-1. Add 10 to the displayed target.
-2. Clamp it to the motor's maximum.
-3. Send `CMD_SET_DUTY`.
-4. Update the display after the write succeeds.
+Spin uses -1.0 to +1.0 and Gain uses 0.0 to 0.5 in the formula. Positive Spin
+produces Topspin (Lower faster); negative Spin produces Backspin (Upper
+faster).
 
-### Decrease
+For nonzero Speed, each wheel has a 10% minimum. The firmware reduces the
+requested differential near the minimum/maximum boundaries so the mean Speed
+is preserved without independently clipping either wheel. At 100% Speed,
+there is no remaining headroom for differential, so the effective shot is
+Flat regardless of the requested Spin.
 
-1. Subtract 10.
-2. Clamp it to 0.
-3. Send `CMD_SET_DUTY`.
+Sweep and Feeder retain their original 0%-100%, ±10%, and Stop controls.
 
-### Stop
+### Feeder interlock
 
-Send a target duty of 0%. The ESP32 performs its configured ramp-down
-(`PWM_RAMP_FULL_SCALE_MS` in `main/pin_config.h`, currently 2 seconds).
+After a Speed, Spin, or Gain change, an active Feeder is held at 0% for two
+seconds, then restored to its requested duty. The PWA shows this temporary
+interlock explicitly.
 
 ## 3. BLE command mapping
 
@@ -81,29 +94,34 @@ The PWA connects to:
 - Command: `ba11ac41-1000-4000-8000-000000000002`
 - Status: `ba11ac41-1000-4000-8000-000000000003`
 
-Each motor command is:
+The primary launcher command is atomic:
 
 ```text
-[0x01, motor ID, target percentage]
+[0x0A, speed:u8, spin:i8, gain:u8]
 ```
-
-Motor IDs:
-
-- Upper: `0`
-- Lower: `1`
-- Feeder: `2`
-- Sweep: `3`
 
 Examples:
 
 ```text
-Upper 50%:  01 00 32
-Lower 30%:  01 01 1E
-Sweep stop: 01 03 00
+50% Flat, 30% gain:          0A 32 00 1E
+50% full Topspin, 30% gain: 0A 32 64 1E
+50% 50% Backspin, 30% gain: 0A 32 CE 1E
+Stop throwing wheels:       0A 00 00 1E
 ```
 
-The app should subscribe to the Status characteristic and treat its reported
-duty values as authoritative.
+Spin is a signed 8-bit value; `CE` is -50 in two's-complement form.
+
+The PWA throttles slider writes to one update after 75 ms of inactivity and
+sends `[0x0B]` once per second as a heartbeat. If the firmware receives no
+control command or heartbeat for three seconds while the launcher or Feeder
+is requested, it stops both throwing wheels and the Feeder.
+
+Feeder and Sweep continue using `[0x01, motor ID, target percentage]`, where
+Feeder is ID `2` and Sweep is ID `3`.
+
+The app subscribes to Status and treats the firmware-reported Speed, Spin,
+Gain, actual Upper/Lower duties, feeder-interlock state, and timeout state as
+authoritative.
 
 ## 4. Vertical placeholders
 
@@ -168,10 +186,10 @@ This button should remain visually separate from ordinary Stop buttons.
 ## 7. Minimal project structure
 
 ```text
-pwa/
+repository root/
 ├── index.html        Single application screen
 ├── styles.css        Minimal responsive styling
-├── app.js            UI state and event handlers
+├── app.js            UI state, Speed/Spin controls, and heartbeat
 ├── ble.js            Web Bluetooth and protocol logic
 ├── manifest.json     Home-screen installation metadata
 ├── service-worker.js Offline caching of the application shell
@@ -199,7 +217,8 @@ Web Bluetooth requires this secure HTTPS context:
 ## 9. Implementation stages
 
 1. Create the single-screen static layout.
-2. Add application state and 10% stepping.
+2. Add application state, Speed/Spin/Gain sliders, presets, and retained
+   Feeder/Sweep 10% stepping.
 3. Add BLE discovery and connection.
 4. Add command encoding and writes.
 5. Decode and display status notifications.
@@ -212,10 +231,15 @@ Web Bluetooth requires this secure HTTPS context:
 
 - All controls fit on one vertically scrolling screen.
 - No menus or secondary screens exist.
-- Each functional motor changes in exact 10% increments.
-- Upper/Lower never display or request over 100%.
+- Speed accepts 0%-100%, Spin accepts -100% to +100%, and Gain accepts 0%-50%.
+- Slider writes are debounced to 75 ms and the PWA sends a one-second
+  heartbeat while connected.
+- Upper/Lower actual duties never exceed 100% or fall below 10% while Speed is
+  nonzero.
 - Sweep/Feeder never display or request over 100%.
-- Stop sends 0% only for its associated motor.
+- Launcher Stop sends Speed 0%; Sweep/Feeder Stop affects only its associated
+  motor.
+- Feeder pause and command-timeout states are clearly visible.
 - Vertical buttons are unmistakably placeholders and send nothing.
 - Controls cannot send commands while disconnected.
 - ESP32 status notifications correct the displayed values.

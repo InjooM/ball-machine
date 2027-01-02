@@ -1,38 +1,68 @@
 // UI state and event wiring for the Ball Machine PWA. Talks to the ESP32
-// only through window.BallMachineBLE (see ble.js); this file has no
-// Bluetooth-specific logic of its own.
+// only through window.BallMachineBLE (see ble.js).
 (function () {
   "use strict";
 
   const MOTOR_LIMITS = {
-    0: { max: 100, label: "Upper Motor" },
-    1: { max: 100, label: "Lower Motor" },
     2: { max: 100, label: "Feeder Motor" },
     3: { max: 100, label: "Sweep Motor" },
   };
   const DUTY_STEP = 10;
+  const LAUNCHER_WRITE_DEBOUNCE_MS = 75;
+  const HEARTBEAT_INTERVAL_MS = 1000;
 
   const connectBtn = document.getElementById("connect-btn");
   const connectionStatusEl = document.getElementById("connection-status");
+  const speedSlider = document.getElementById("speed-slider");
+  const spinSlider = document.getElementById("spin-slider");
+  const gainSlider = document.getElementById("gain-slider");
+  const speedValue = document.getElementById("speed-value");
+  const spinValue = document.getElementById("spin-value");
+  const gainValue = document.getElementById("gain-value");
+  const upperDutyDisplay = document.getElementById("upper-duty-display");
+  const lowerDutyDisplay = document.getElementById("lower-duty-display");
+  const launcherStopBtn = document.getElementById("launcher-stop-btn");
+  const launcherNote = document.getElementById("launcher-note");
+  const spinPresetButtons = Array.from(
+    document.querySelectorAll("#spin-presets button")
+  );
+  const feederInterlockStatus = document.getElementById(
+    "feeder-interlock-status"
+  );
   const estopBtn = document.getElementById("estop-btn");
   const clearEstopBtn = document.getElementById("clear-estop-btn");
   const estopStatusEl = document.getElementById("estop-status");
-
-  const motorCards = Array.from(document.querySelectorAll(".motor-card[data-motor]"));
+  const controlTimeoutStatus = document.getElementById(
+    "control-timeout-status"
+  );
+  const motorCards = Array.from(
+    document.querySelectorAll(".motor-card[data-motor]")
+  );
 
   let isConnected = false;
   let isEmergencyStopped = false;
+  let supportsLauncherMix = false;
+  let intentionalDisconnect = false;
+  let launcherWriteTimer = null;
+  let launcherWritePending = false;
+  let heartbeatTimer = null;
 
   function motorCard(motorId) {
     return motorCards.find((card) => card.dataset.motor === String(motorId));
   }
 
-  function setMotorButtonsEnabled(enabled) {
-    motorCards.forEach((card) => {
-      card.querySelectorAll("button").forEach((btn) => {
-        btn.disabled = !enabled;
-      });
-    });
+  function setConnectionMessage(message, isError) {
+    connectionStatusEl.textContent = message;
+    connectionStatusEl.classList.toggle("error", !!isError);
+    connectionStatusEl.classList.toggle(
+      "connected",
+      !isError && message === "Status: Connected"
+    );
+  }
+
+  function reportCommandError(prefix, error) {
+    console.error(prefix, error);
+    setConnectionMessage(prefix + ": " + error.message, true);
   }
 
   function setMotorDisplay(motorId, percent) {
@@ -40,50 +70,101 @@
     if (!card) {
       return;
     }
-    const display = card.querySelector(".duty-display");
-    display.textContent = percent === null ? "--" : String(percent);
+    card.querySelector(".duty-display").textContent =
+      percent === null ? "--" : String(percent);
+  }
+
+  function setOperationalControlsEnabled() {
+    const enabled = isConnected && !isEmergencyStopped;
+    motorCards.forEach((card) => {
+      card.querySelectorAll("button").forEach((button) => {
+        button.disabled = !enabled;
+      });
+    });
+
+    const launcherEnabled = enabled && supportsLauncherMix;
+    [speedSlider, spinSlider, gainSlider, launcherStopBtn].forEach(
+      (control) => {
+        control.disabled = !launcherEnabled;
+      }
+    );
+    spinPresetButtons.forEach((button) => {
+      button.disabled = !launcherEnabled;
+    });
+  }
+
+  function stopHeartbeat() {
+    if (heartbeatTimer !== null) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = null;
+    }
+  }
+
+  function startHeartbeat() {
+    stopHeartbeat();
+    if (!supportsLauncherMix) {
+      return;
+    }
+    heartbeatTimer = setInterval(() => {
+      window.BallMachineBLE.heartbeat().catch((error) => {
+        console.warn("Heartbeat write failed", error);
+      });
+    }, HEARTBEAT_INTERVAL_MS);
+  }
+
+  function clearDisconnectedValues() {
+    motorCards.forEach((card) => setMotorDisplay(card.dataset.motor, null));
+    speedValue.textContent = "--%";
+    spinValue.textContent = "--";
+    gainValue.textContent = "--";
+    upperDutyDisplay.textContent = "--%";
+    lowerDutyDisplay.textContent = "--%";
+    feederInterlockStatus.hidden = true;
+    controlTimeoutStatus.hidden = true;
   }
 
   function setConnectionUi(state) {
-    // state: "disconnected" | "connecting" | "connected" | "lost"
     connectionStatusEl.classList.remove("connected", "error");
     switch (state) {
       case "connecting":
         connectBtn.disabled = true;
         connectBtn.textContent = "Connecting...";
-        connectionStatusEl.textContent = "Status: Connecting...";
+        setConnectionMessage("Status: Connecting...", false);
         break;
       case "connected":
         isConnected = true;
         connectBtn.disabled = false;
         connectBtn.textContent = "Disconnect";
-        connectionStatusEl.textContent = "Status: Connected";
-        connectionStatusEl.classList.add("connected");
-        setMotorButtonsEnabled(!isEmergencyStopped);
+        setConnectionMessage("Status: Connected", false);
+        setOperationalControlsEnabled();
         estopBtn.disabled = false;
         clearEstopBtn.disabled = !isEmergencyStopped;
+        startHeartbeat();
         break;
       case "lost":
         isConnected = false;
+        supportsLauncherMix = false;
         connectBtn.disabled = false;
         connectBtn.textContent = "Connect to BallMachine";
-        connectionStatusEl.textContent = "Connection lost";
-        connectionStatusEl.classList.add("error");
-        setMotorButtonsEnabled(false);
+        setConnectionMessage("Connection lost", true);
+        stopHeartbeat();
+        clearDisconnectedValues();
+        setOperationalControlsEnabled();
         estopBtn.disabled = true;
         clearEstopBtn.disabled = true;
-        motorCards.forEach((card) => setMotorDisplay(card.dataset.motor, null));
         break;
       case "disconnected":
       default:
         isConnected = false;
+        supportsLauncherMix = false;
         connectBtn.disabled = false;
         connectBtn.textContent = "Connect to BallMachine";
-        connectionStatusEl.textContent = "Status: Disconnected";
-        setMotorButtonsEnabled(false);
+        setConnectionMessage("Status: Disconnected", false);
+        stopHeartbeat();
+        clearDisconnectedValues();
+        setOperationalControlsEnabled();
         estopBtn.disabled = true;
         clearEstopBtn.disabled = true;
-        motorCards.forEach((card) => setMotorDisplay(card.dataset.motor, null));
         break;
     }
   }
@@ -91,42 +172,70 @@
   function setEmergencyStopUi(active) {
     isEmergencyStopped = active;
     estopStatusEl.hidden = !active;
-    // Normal motor controls are blocked while the firmware's emergency-stop
-    // latch is active; only Clear Emergency Stop is usable.
     if (isConnected) {
-      setMotorButtonsEnabled(!active);
+      setOperationalControlsEnabled();
       clearEstopBtn.disabled = !active;
     }
   }
 
+  function spinDescription(spin) {
+    if (spin === 0) {
+      return "Flat (0%)";
+    }
+    return (spin > 0 ? "Topspin +" : "Backspin ") + spin + "%";
+  }
+
+  function renderLauncherInputs() {
+    speedValue.textContent = speedSlider.value + "%";
+    spinValue.textContent = spinDescription(Number(spinSlider.value));
+    gainValue.textContent = gainSlider.value + "%";
+  }
+
   function applyStatus(status) {
-    setMotorDisplay(0, status.dutyUpperPercent);
-    setMotorDisplay(1, status.dutyLowerPercent);
-    setMotorDisplay(2, status.dutyFeederPercent);
+    upperDutyDisplay.textContent = status.dutyUpperPercent + "%";
+    lowerDutyDisplay.textContent = status.dutyLowerPercent + "%";
     setMotorDisplay(3, status.dutySweepPercent);
+
+    supportsLauncherMix = status.supportsLauncherMix;
+    if (supportsLauncherMix) {
+      if (!launcherWritePending) {
+        speedSlider.value = status.launcherSpeedPercent;
+        spinSlider.value = status.launcherSpinPercent;
+        gainSlider.value = status.launcherGainPercent;
+        renderLauncherInputs();
+      }
+      setMotorDisplay(2, status.requestedFeederDutyPercent);
+      feederInterlockStatus.hidden = !status.feederInterlocked;
+      controlTimeoutStatus.hidden = !status.commandTimedOut;
+      launcherNote.textContent =
+        "The ESP32 limits spin near minimum and maximum speed.";
+    } else {
+      setMotorDisplay(2, status.dutyFeederPercent);
+      launcherNote.textContent =
+        "Update the ESP32 firmware to enable Speed and Spin controls.";
+    }
+
     setEmergencyStopUi(status.emergencyStopped);
+    setOperationalControlsEnabled();
   }
 
   function currentDisplayedPercent(motorId) {
-    const card = motorCard(motorId);
-    const text = card.querySelector(".duty-display").textContent;
+    const text = motorCard(motorId).querySelector(".duty-display").textContent;
     const parsed = parseInt(text, 10);
     return Number.isNaN(parsed) ? 0 : parsed;
   }
 
   async function sendDutyChange(motorId, delta) {
-    const limits = MOTOR_LIMITS[motorId];
     const current = currentDisplayedPercent(motorId);
-    const target = Math.max(0, Math.min(limits.max, current + delta));
+    const target = Math.max(
+      0,
+      Math.min(MOTOR_LIMITS[motorId].max, current + delta)
+    );
     try {
       await window.BallMachineBLE.setDuty(Number(motorId), target);
-      // Optimistic update; the next status notification will correct this
-      // if the firmware's actual value differs.
       setMotorDisplay(motorId, target);
-    } catch (err) {
-      console.error("Failed to set duty for motor " + motorId, err);
-      connectionStatusEl.textContent = "Command failed: " + err.message;
-      connectionStatusEl.classList.add("error");
+    } catch (error) {
+      reportCommandError("Failed to set " + MOTOR_LIMITS[motorId].label, error);
     }
   }
 
@@ -142,39 +251,91 @@
       try {
         await window.BallMachineBLE.setDuty(Number(motorId), 0);
         setMotorDisplay(motorId, 0);
-      } catch (err) {
-        console.error("Failed to stop motor " + motorId, err);
-        connectionStatusEl.textContent = "Command failed: " + err.message;
-        connectionStatusEl.classList.add("error");
+      } catch (error) {
+        reportCommandError("Failed to stop " + MOTOR_LIMITS[motorId].label, error);
       }
     });
   }
 
+  async function sendLauncherMix() {
+    if (!isConnected || !supportsLauncherMix || isEmergencyStopped) {
+      return;
+    }
+    if (launcherWriteTimer !== null) {
+      clearTimeout(launcherWriteTimer);
+      launcherWriteTimer = null;
+    }
+
+    launcherWritePending = true;
+    try {
+      await window.BallMachineBLE.setLauncherMix(
+        Number(speedSlider.value),
+        Number(spinSlider.value),
+        Number(gainSlider.value)
+      );
+      controlTimeoutStatus.hidden = true;
+    } catch (error) {
+      reportCommandError("Failed to set Speed and Spin", error);
+    } finally {
+      launcherWritePending = false;
+    }
+  }
+
+  function scheduleLauncherMix() {
+    renderLauncherInputs();
+    launcherWritePending = true;
+    if (launcherWriteTimer !== null) {
+      clearTimeout(launcherWriteTimer);
+    }
+    launcherWriteTimer = setTimeout(
+      sendLauncherMix,
+      LAUNCHER_WRITE_DEBOUNCE_MS
+    );
+  }
+
   motorCards.forEach(wireMotorCard);
+  [speedSlider, spinSlider, gainSlider].forEach((slider) => {
+    slider.addEventListener("input", scheduleLauncherMix);
+    slider.addEventListener("change", sendLauncherMix);
+  });
+  spinPresetButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      spinSlider.value = button.dataset.spin;
+      renderLauncherInputs();
+      sendLauncherMix();
+    });
+  });
+  launcherStopBtn.addEventListener("click", () => {
+    speedSlider.value = 0;
+    renderLauncherInputs();
+    sendLauncherMix();
+  });
 
   connectBtn.addEventListener("click", async () => {
     if (isConnected) {
+      intentionalDisconnect = true;
       window.BallMachineBLE.disconnect();
       setConnectionUi("disconnected");
       return;
     }
 
     if (!window.BallMachineBLE.isSupported()) {
-      connectionStatusEl.textContent =
-        "Status: Web Bluetooth is not supported in this browser";
-      connectionStatusEl.classList.add("error");
+      setConnectionMessage(
+        "Status: Web Bluetooth is not supported in this browser",
+        true
+      );
       return;
     }
 
     setConnectionUi("connecting");
     try {
       await window.BallMachineBLE.connect();
+      intentionalDisconnect = false;
       setConnectionUi("connected");
-    } catch (err) {
-      console.error("Connection failed", err);
+    } catch (error) {
+      console.error("Connection failed", error);
       setConnectionUi("disconnected");
-      connectionStatusEl.textContent = "Connection failed: " + err.message;
-      connectionStatusEl.classList.add("error");
+      setConnectionMessage("Connection failed: " + error.message, true);
     }
   });
 
@@ -182,10 +343,8 @@
     try {
       await window.BallMachineBLE.emergencyStop();
       setEmergencyStopUi(true);
-    } catch (err) {
-      console.error("Emergency stop failed", err);
-      connectionStatusEl.textContent = "Emergency stop failed: " + err.message;
-      connectionStatusEl.classList.add("error");
+    } catch (error) {
+      reportCommandError("Emergency stop failed", error);
     }
   });
 
@@ -193,23 +352,26 @@
     try {
       await window.BallMachineBLE.clearEmergencyStop();
       setEmergencyStopUi(false);
-    } catch (err) {
-      console.error("Clear emergency stop failed", err);
-      connectionStatusEl.textContent =
-        "Clear emergency stop failed: " + err.message;
-      connectionStatusEl.classList.add("error");
+    } catch (error) {
+      reportCommandError("Clear emergency stop failed", error);
     }
   });
 
   window.BallMachineBLE.onStatus = applyStatus;
-  window.BallMachineBLE.onDisconnected = () => setConnectionUi("lost");
+  window.BallMachineBLE.onDisconnected = () => {
+    if (intentionalDisconnect) {
+      intentionalDisconnect = false;
+      return;
+    }
+    setConnectionUi("lost");
+  };
 
   setConnectionUi("disconnected");
 
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", () => {
-      navigator.serviceWorker.register("service-worker.js").catch((err) => {
-        console.warn("Service worker registration failed", err);
+      navigator.serviceWorker.register("service-worker.js").catch((error) => {
+        console.warn("Service worker registration failed", error);
       });
     });
   }

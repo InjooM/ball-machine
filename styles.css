@@ -104,6 +104,68 @@ button:disabled {
   font-variant-numeric: tabular-nums;
 }
 
+input[type="range"] {
+  width: 100%;
+  min-height: 2.5rem;
+  accent-color: var(--accent);
+}
+
+input[type="range"]:disabled {
+  opacity: 0.45;
+}
+
+.slider-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-top: 0.8rem;
+  font-weight: bold;
+}
+
+.slider-label output {
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-labels {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+
+.preset-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  margin: 0.65rem 0;
+}
+
+.preset-row button {
+  font-size: 0.82rem;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.2rem;
+}
+
+.wheel-output {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 0.9rem 0 0.4rem;
+  font-size: 0.9rem;
+}
+
+.status-note {
+  color: var(--muted);
+  font-size: 0.82rem;
+  margin: 0.4rem 0 0.8rem;
+}
+
+.wide-stop {
+  width: 100%;
+  background: #555555;
+}
+
 .button-row {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
@@ -148,4 +210,11 @@ button:disabled {
   color: var(--danger);
   font-weight: bold;
   font-size: 1.1rem;
+}
+
+#control-timeout-status {
+  text-align: center;
+  color: #ffb74d;
+  font-weight: bold;
+  font-size: 0.95rem;
 }

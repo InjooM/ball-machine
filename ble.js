@@ -14,6 +14,8 @@
   const CMD_SET_DUTY = 0x01;
   const CMD_EMERGENCY_STOP = 0x05;
   const CMD_CLEAR_EMERGENCY_STOP = 0x06;
+  const CMD_SET_LAUNCHER_MIX = 0x0a;
+  const CMD_HEARTBEAT = 0x0b;
 
   // Byte offsets into the packed little-endian status struct emitted by
   // main/ble_service.c's ble_status_t. Keep in sync with that struct.
@@ -28,11 +30,13 @@
     dutyFeederPercent: 10, // u8
     dutySweepPercent: 11, // u8
   };
-  const STATUS_LENGTH = 12;
+  const BASE_STATUS_LENGTH = 12;
+  const EXTENDED_STATUS_LENGTH = 18;
 
   let device = null;
   let commandCharacteristic = null;
   let statusCharacteristic = null;
+  let writeQueue = Promise.resolve();
 
   // Set by app.js; called whenever a status notification arrives or the
   // initial read-after-connect completes.
@@ -45,10 +49,10 @@
   }
 
   function decodeStatus(dataView) {
-    if (dataView.byteLength < STATUS_LENGTH) {
+    if (dataView.byteLength < BASE_STATUS_LENGTH) {
       return null;
     }
-    return {
+    const status = {
       emergencyStopped: dataView.getUint8(STATUS_OFFSETS.emergencyStopped) !== 0,
       verticalHomed: dataView.getUint8(STATUS_OFFSETS.verticalHomed) !== 0,
       verticalAngleDeg: dataView.getFloat32(STATUS_OFFSETS.verticalAngleDeg, true),
@@ -58,7 +62,17 @@
       dutyLowerPercent: dataView.getUint8(STATUS_OFFSETS.dutyLowerPercent),
       dutyFeederPercent: dataView.getUint8(STATUS_OFFSETS.dutyFeederPercent),
       dutySweepPercent: dataView.getUint8(STATUS_OFFSETS.dutySweepPercent),
+      supportsLauncherMix: dataView.byteLength >= EXTENDED_STATUS_LENGTH,
     };
+    if (status.supportsLauncherMix) {
+      status.launcherSpeedPercent = dataView.getUint8(12);
+      status.launcherSpinPercent = dataView.getInt8(13);
+      status.launcherGainPercent = dataView.getUint8(14);
+      status.requestedFeederDutyPercent = dataView.getUint8(15);
+      status.feederInterlocked = dataView.getUint8(16) !== 0;
+      status.commandTimedOut = dataView.getUint8(17) !== 0;
+    }
+    return status;
   }
 
   function handleStatusNotification(event) {
@@ -71,19 +85,32 @@
   function handleGattDisconnected() {
     commandCharacteristic = null;
     statusCharacteristic = null;
+    writeQueue = Promise.resolve();
     onDisconnected();
   }
 
   async function writeCommand(bytes) {
-    if (!commandCharacteristic) {
-      throw new Error("Not connected");
-    }
     const payload = Uint8Array.from(bytes);
-    if (commandCharacteristic.writeValueWithoutResponse) {
-      await commandCharacteristic.writeValueWithoutResponse(payload);
-    } else {
-      await commandCharacteristic.writeValue(payload);
-    }
+    const operation = async function () {
+      if (!commandCharacteristic) {
+        throw new Error("Not connected");
+      }
+      if (
+        commandCharacteristic.properties.write &&
+        commandCharacteristic.writeValueWithResponse
+      ) {
+        await commandCharacteristic.writeValueWithResponse(payload);
+      } else if (
+        commandCharacteristic.properties.writeWithoutResponse &&
+        commandCharacteristic.writeValueWithoutResponse
+      ) {
+        await commandCharacteristic.writeValueWithoutResponse(payload);
+      } else {
+        await commandCharacteristic.writeValue(payload);
+      }
+    };
+    writeQueue = writeQueue.catch(function () {}).then(operation);
+    return writeQueue;
   }
 
   async function connect() {
@@ -140,6 +167,22 @@
     await writeCommand([CMD_CLEAR_EMERGENCY_STOP]);
   }
 
+  async function setLauncherMix(speedPercent, spinPercent, gainPercent) {
+    const speed = Math.max(0, Math.min(100, Math.round(speedPercent)));
+    const spin = Math.max(-100, Math.min(100, Math.round(spinPercent)));
+    const gain = Math.max(0, Math.min(50, Math.round(gainPercent)));
+    await writeCommand([
+      CMD_SET_LAUNCHER_MIX,
+      speed,
+      spin < 0 ? 256 + spin : spin,
+      gain,
+    ]);
+  }
+
+  async function heartbeat() {
+    await writeCommand([CMD_HEARTBEAT]);
+  }
+
   window.BallMachineBLE = {
     isSupported: isSupported,
     connect: connect,
@@ -147,6 +190,8 @@
     setDuty: setDuty,
     emergencyStop: emergencyStop,
     clearEmergencyStop: clearEmergencyStop,
+    setLauncherMix: setLauncherMix,
+    heartbeat: heartbeat,
     get onStatus() {
       return onStatus;
     },

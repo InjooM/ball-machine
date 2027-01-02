@@ -12,7 +12,7 @@ unsuccessful approaches, validation record, and remaining work, see
 
 A bare-bones installable control app is live at
 [https://injoom.github.io/ball-machine/](https://injoom.github.io/ball-machine/)
-and its source lives in [pwa/](pwa); see
+and its source is in the repository-root web files; see
 [docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md) for its design.
 For plain-language operating and OTA instructions, see
 [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
@@ -58,19 +58,19 @@ Notes:
 │   ├── CMakeLists.txt
 │   ├── pin_config.h           GPIOs, PWM frequencies, ramp timing, vertical calibration
 │   ├── pwm_channel.[ch]       Generic ramped LEDC-PWM channel registry + emergency stop
+│   ├── launcher_mixer.[ch]    Speed/Spin/Gain to bounded Upper/Lower duty mixing
 │   ├── motor_control.[ch]     Upper/Lower/Feeder/Sweep motor duty control
 │   ├── vertical_motor.[ch]    Up/down interlock, angle estimation, homing, auto-seek
 │   ├── presets.[ch]           NVS-backed "shot" presets (8 slots)
 │   ├── ble_service.[ch]       NimBLE GATT command/status service for phone control
 │   ├── ota_service.[ch]       Wi-Fi AP + HTTP server for wireless firmware updates
 │   └── ball_machine.c         app_main: wires all modules together at boot
-├── pwa                        Bare-bones installable Web Bluetooth control app
-│   ├── index.html             Single-screen layout
-│   ├── app.js                 UI state and event handlers
-│   ├── ble.js                 Web Bluetooth transport + protocol encode/decode
-│   ├── styles.css             Minimal responsive styling
-│   ├── manifest.json          Home-screen installation metadata
-│   └── service-worker.js      Offline caching of the application shell
+├── index.html                 Single-screen Web Bluetooth PWA layout
+├── app.js                     PWA UI state, Speed/Spin controls, and heartbeat
+├── ble.js                     Web Bluetooth transport + protocol encode/decode
+├── styles.css                 Minimal responsive styling
+├── manifest.json              Home-screen installation metadata
+├── service-worker.js          Offline caching of the application shell
 └── README.md                  This file
 ```
 
@@ -107,6 +107,8 @@ The custom service exposes two characteristics:
 | `0x07` | `CMD_PRESET_SAVE` | `slot:u8` (0-7) |
 | `0x08` | `CMD_PRESET_APPLY` | `slot:u8` (0-7) |
 | `0x09` | `CMD_ENTER_OTA_MODE` | (none) — see [OTA firmware updates](#ota-firmware-updates) |
+| `0x0A` | `CMD_SET_LAUNCHER_MIX` | `speed_percent:u8`, `spin_percent:i8`, `gain_percent:u8` |
+| `0x0B` | `CMD_HEARTBEAT` | (none) |
 
 `motor_id`: `0`=Upper, `1`=Lower, `2`=Feeder, `3`=Sweep.
 `direction` (vertical jog): `0`=stop, `1`=up (GPIO26), `2`=down (GPIO27).
@@ -116,6 +118,18 @@ latches an emergency-stop state that blocks all motion until
 `CMD_CLEAR_EMERGENCY_STOP` is sent. This is distinct from a BLE disconnect,
 which instead ramps every motor down normally (respecting `RAMP_TIME_MS`)
 and stops vertical jogging.
+
+`CMD_SET_LAUNCHER_MIX` atomically updates both throwing wheels. Speed is
+0-100%, Spin is -100% (backspin) to +100% (topspin), and Gain is 0-50%
+(30% default). Nonzero launcher speeds use a 10% minimum wheel duty. The
+firmware automatically reduces differential near the 10% and 100% boundaries
+to preserve mean speed without clipping one wheel independently.
+
+The PWA sends `CMD_HEARTBEAT` once per second. If no control command or
+heartbeat arrives for three seconds while the launcher or feeder is requested,
+the firmware ramps the throwing wheels and feeder to zero. A launcher
+Speed/Spin/Gain change also pauses an active feeder for two seconds so the
+wheels can spin up before another ball is fed.
 
 ### Status payload (packed, little-endian)
 
@@ -130,6 +144,12 @@ and stops vertical jogging.
 | `duty_lower_percent` | `u8` |
 | `duty_feeder_percent` | `u8` |
 | `duty_sweep_percent` | `u8` |
+| `launcher_speed_percent` | `u8` |
+| `launcher_spin_percent` | `i8` |
+| `launcher_gain_percent` | `u8` |
+| `requested_feeder_duty_percent` | `u8` |
+| `feeder_interlocked` | `u8` |
+| `command_timed_out` | `u8` |
 
 ## OTA firmware updates
 
@@ -212,11 +232,14 @@ defaults file.
 
 ## PWA control app
 
-[pwa/](pwa) is a bare-bones, installable Progressive Web App that controls
-the Upper, Lower, Feeder, and Sweep motors (±10% steps, Stop) over Web
-Bluetooth, plus an Emergency Stop / Clear Emergency Stop pair. The Vertical
-Angle Motor buttons are intentionally non-functional placeholders (see
-[docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md)).
+The repository-root web files provide a bare-bones, installable Progressive
+Web App that controls
+the throwing wheels through a Speed slider, Spin slider/presets, and
+programmable Spin Strength. It shows the resulting Upper/Lower duties but
+does not expose them as independent primary controls. Sweep and Feeder retain
+their ±10%/Stop controls. The app also provides Emergency Stop / Clear
+Emergency Stop; Vertical Angle controls remain non-functional placeholders
+(see [docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md)).
 
 It is plain HTML/CSS/JS with no build step or framework. It is hosted through
 GitHub Pages at:
@@ -258,7 +281,7 @@ exercised against real ESP32 hardware over actual Bluetooth.
 * No BLE pairing/bonding/encryption.
 * Vertical angle is not persisted across reboot or power loss; re-home after
   every power cycle.
-* The [pwa/](pwa) control app has not been tested against real ESP32
+* The GitHub Pages control app has not been tested against real ESP32
   hardware over actual Bluetooth; any other BLE Central app (or a script
   using a library such as `bleak`) can also control the machine.
 * OTA updates have no authentication beyond the Wi-Fi AP password and no

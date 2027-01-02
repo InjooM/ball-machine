@@ -19,26 +19,48 @@
       <p id="connection-status">Status: Disconnected</p>
     </section>
 
-    <!-- Each functional motor card follows the same markup shape so
-         app.js can wire them up generically by data-motor id. -->
-    <section class="motor-card" data-motor="0">
-      <h2>Upper Motor</h2>
-      <p class="motor-value"><span class="duty-display">--</span>%</p>
-      <div class="button-row">
-        <button type="button" class="dec-btn" disabled>-10%</button>
-        <button type="button" class="stop-btn" disabled>STOP</button>
-        <button type="button" class="inc-btn" disabled>+10%</button>
-      </div>
-    </section>
+    <section id="launcher-card" class="motor-card">
+      <h2>Throwing Wheels</h2>
 
-    <section class="motor-card" data-motor="1">
-      <h2>Lower Motor</h2>
-      <p class="motor-value"><span class="duty-display">--</span>%</p>
-      <div class="button-row">
-        <button type="button" class="dec-btn" disabled>-10%</button>
-        <button type="button" class="stop-btn" disabled>STOP</button>
-        <button type="button" class="inc-btn" disabled>+10%</button>
+      <label class="slider-label" for="speed-slider">
+        <span>Speed</span>
+        <output id="speed-value" for="speed-slider">--%</output>
+      </label>
+      <input id="speed-slider" type="range" min="0" max="100" step="1" value="0" disabled>
+
+      <label class="slider-label" for="spin-slider">
+        <span>Spin</span>
+        <output id="spin-value" for="spin-slider">--</output>
+      </label>
+      <input id="spin-slider" type="range" min="-100" max="100" step="5" value="0" disabled>
+      <div class="range-labels">
+        <span>Backspin</span>
+        <span>Flat</span>
+        <span>Topspin</span>
       </div>
+      <div id="spin-presets" class="preset-row">
+        <button type="button" data-spin="-50" disabled>Slice</button>
+        <button type="button" data-spin="0" disabled>Flat</button>
+        <button type="button" data-spin="50" disabled>Topspin</button>
+        <button type="button" data-spin="100" disabled>Heavy</button>
+      </div>
+
+      <label class="slider-label" for="gain-slider">
+        <span>Spin strength</span>
+        <output id="gain-value" for="gain-slider">30%</output>
+      </label>
+      <input id="gain-slider" type="range" min="0" max="50" step="1" value="30" disabled>
+
+      <div class="wheel-output">
+        <span>Upper wheel: <strong id="upper-duty-display">--%</strong></span>
+        <span>Lower wheel: <strong id="lower-duty-display">--%</strong></span>
+      </div>
+      <p id="launcher-note" class="status-note">
+        The ESP32 limits spin near minimum and maximum speed.
+      </p>
+      <button id="launcher-stop-btn" type="button" class="wide-stop" disabled>
+        STOP THROWING WHEELS
+      </button>
     </section>
 
     <section class="motor-card" data-motor="3">
@@ -59,6 +81,9 @@
         <button type="button" class="stop-btn" disabled>STOP</button>
         <button type="button" class="inc-btn" disabled>+10%</button>
       </div>
+      <p id="feeder-interlock-status" class="status-note" hidden>
+        Feeder paused while throwing wheels spin up.
+      </p>
     </section>
 
     <section class="motor-card placeholder-card">
@@ -74,6 +99,9 @@
       <button id="estop-btn" type="button" disabled>EMERGENCY STOP</button>
       <button id="clear-estop-btn" type="button" disabled>Clear Emergency Stop</button>
       <p id="estop-status" hidden>EMERGENCY STOP ACTIVE</p>
+      <p id="control-timeout-status" hidden>
+        CONTROL LINK TIMED OUT — THROWING WHEELS AND FEEDER STOPPED
+      </p>
     </section>
   </main>
 
