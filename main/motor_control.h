@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define DUTY_CYCLE_MAX_PERCENT_PROPULSION_MOTORS 70
+#define DUTY_CYCLE_MAX_PERCENT_PROPULSION_MOTORS 100
 
 typedef enum {
     MOTOR_UPPER = 0,

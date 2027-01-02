@@ -43,7 +43,7 @@ Current hardware configuration:
 - All PWM groups run at 200 Hz.
 - LEDC uses 10-bit duty resolution.
 - A full-scale 0%-to-100% transition takes 2,000 ms, updated every 20 ms.
-- Upper and lower launcher duty is capped at 70%.
+- Upper and lower launcher duty is capped at 100%.
 - Feeder, sweep, and vertical commands accept 0%-100%.
 - GPIO26 and GPIO27 are mutually exclusive. Direction changes first ramp the
   active side to zero before enabling the opposite side.
@@ -194,7 +194,8 @@ required, iOS support is unsuitable, and background BLE behavior is limited.
 ### 6.1 Bare-bones PWA
 
 The PWA is implemented in [pwa/](../pwa). The full design plan is in
-[PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md).
+[PWA_DESIGN_PLAN.md](PWA_DESIGN_PLAN.md). It is deployed through GitHub Pages
+at <https://injoom.github.io/ball-machine/>.
 
 The single-screen controls are:
 
@@ -210,8 +211,8 @@ Implemented PWA requirements:
 
 - Minimal menus and visual design (plain HTML/CSS/JS, no framework).
 - A clear connect/disconnect/connecting/lost-connection state.
-- Clamps requested values to firmware-supported limits, including the 70%
-  launcher cap, before sending.
+- Clamps requested values to the firmware-supported 100% limit before
+  sending.
 - Sends `CMD_SET_DUTY` for the four implemented motor cards.
 - Vertical buttons are visibly labeled `PLACEHOLDER`, remain disabled via the
   `disabled` attribute, and are never wired to any BLE call.
@@ -229,7 +230,7 @@ Implemented but not yet validated on real hardware (no ESP32/Android device
 available in this development environment): stage 9 of the design plan,
 end-to-end testing against the ESP32 over actual BLE in Chrome on Android.
 Verified instead via a static-file server and browser automation using a
-mocked `BallMachineBLE` transport, which confirmed layout/ordering, the 70%
+mocked `BallMachineBLE` transport, which confirmed layout/ordering, the 100%
 launcher clamp, connect/disconnect/lost-connection state transitions, and
 emergency-stop activation/clearing.
 
@@ -340,7 +341,8 @@ Before switching:
   avoids interpreting percentage values as raw LEDC counts, one source of the
   earlier approximately 9% duty behavior.
 - Reduced full-scale ramp time from 3,000 ms to 2,000 ms for better response.
-- Added a 70% maximum for the upper and lower launcher motors.
+- Initially added a 70% maximum for the upper and lower launcher motors, then
+  raised it to 100% when full-range operation was requested.
 
 ### 9.3 Five-motor controller
 
@@ -377,7 +379,7 @@ Before switching:
 - Validated the implementation with a static file server and browser
   automation against a mocked transport (no physical ESP32/Android device
   available in this environment), confirming layout, state transitions, the
-  70% launcher clamp, and emergency-stop behavior.
+  100% launcher clamp, and emergency-stop behavior.
 
 ### 9.6 OTA implementation
 
@@ -494,9 +496,9 @@ Validation not yet completed:
    and rollback on real hardware.
 8. Add BLE authentication and signed firmware/secure boot before use in an
    untrusted environment.
-9. Deploy the PWA over HTTPS (e.g. GitHub Pages) and test it end-to-end
-   against the real ESP32 using Chrome on Android (design plan stage 9; not
-   yet possible in this development environment).
+9. Test the deployed PWA at <https://injoom.github.io/ball-machine/>
+   end-to-end against the real ESP32 using Chrome on Android (design plan
+   stage 9; not yet possible in this development environment).
 10. Expand hardware tests beyond startup logs to cover protocol parsing and
     safety invariants where practical.
 

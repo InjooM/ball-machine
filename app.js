@@ -5,8 +5,8 @@
   "use strict";
 
   const MOTOR_LIMITS = {
-    0: { max: 70, label: "Upper Motor" },
-    1: { max: 70, label: "Lower Motor" },
+    0: { max: 100, label: "Upper Motor" },
+    1: { max: 100, label: "Lower Motor" },
     2: { max: 100, label: "Feeder Motor" },
     3: { max: 100, label: "Sweep Motor" },
   };

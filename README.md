@@ -10,7 +10,9 @@ For the full requirements, design decisions, implementation history,
 unsuccessful approaches, validation record, and remaining work, see
 [docs/PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md](docs/PROJECT_REQUIREMENTS_AND_DEVELOPMENT.md).
 
-A bare-bones installable control app lives in [pwa/](pwa); see
+A bare-bones installable control app is live at
+[https://injoom.github.io/ball-machine/](https://injoom.github.io/ball-machine/)
+and its source lives in [pwa/](pwa); see
 [docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md) for its design.
 For plain-language operating and OTA instructions, see
 [docs/USER_GUIDE.md](docs/USER_GUIDE.md).
@@ -216,9 +218,12 @@ Bluetooth, plus an Emergency Stop / Clear Emergency Stop pair. The Vertical
 Angle Motor buttons are intentionally non-functional placeholders (see
 [docs/PWA_DESIGN_PLAN.md](docs/PWA_DESIGN_PLAN.md)).
 
-It is plain HTML/CSS/JS with no build step or framework. Web Bluetooth
-requires a secure context, so deploy it through an HTTPS static host (e.g.
-GitHub Pages) and open that HTTPS address in Chrome on Android. A local
+It is plain HTML/CSS/JS with no build step or framework. It is hosted through
+GitHub Pages at:
+
+<https://injoom.github.io/ball-machine/>
+
+Open that HTTPS address in Chrome on Android. A local
 `python3 -m http.server` is useful for desktop layout testing, but it does
 not provide the HTTPS origin required for phone-to-ESP32 Web Bluetooth.
 
